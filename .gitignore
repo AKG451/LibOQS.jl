@@ -1,0 +1,6 @@
+/build/
+/Manifest.toml
+/deps/liboqsjulia.so
+/deps/liboqsjulia.dylib
+/deps/liboqsjulia.dll
+*.o

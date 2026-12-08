@@ -1,0 +1,319 @@
+module LibOQS
+
+using Libdl
+import Base: close, isopen, length, copy, sign
+
+export KEM, Signature, SecretBytes, OQSError, algorithms, version, metadata,
+       keypair, encapsulate, decapsulate, sign, verify, secretequal
+
+const _lib = Ref{Ptr{Cvoid}}(C_NULL)
+const _KEM = Cint(1)
+const _SIG = Cint(2)
+_symbol(name::Symbol) = Libdl.dlsym(_lib[], name)
+
+struct OQSError <: Exception
+    operation::String
+    status::Int
+end
+Base.showerror(io::IO, e::OQSError) = print(io, "liboqs ", e.operation, " failed (status ", e.status, ")")
+
+function __init__()
+    path = get(ENV, "LIBOQS_JULIA_LIBRARY", joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)"))
+    isfile(path) || error("liboqs-julia native shim not found at $path; run scripts/build-local.sh with a matching liboqs build")
+    _lib[] = Libdl.dlopen(path)
+    abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
+    abi == 1 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 1")
+    status = ccall(_symbol(:oqsjulia_init), Cint, ())
+    if status != 0
+        header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
+        runtime = unsafe_string(ccall(_symbol(:oqsjulia_runtime_version), Cstring, ()))
+        error("liboqs header/library version mismatch: shim built with $header, loaded $runtime")
+    end
+end
+
+"Return the loaded liboqs version."
+version() = unsafe_string(ccall(_symbol(:oqsjulia_runtime_version), Cstring, ()))
+
+function _kind(kind::Symbol)
+    kind === :kem && return _KEM
+    kind === :signature && return _SIG
+    throw(ArgumentError("kind must be :kem or :signature"))
+end
+
+"Return liboqs algorithm names; `enabled=false` includes disabled algorithms."
+function algorithms(kind::Symbol; enabled::Bool=true)
+    k = _kind(kind)
+    count = Int(ccall(_symbol(:oqsjulia_count), Cint, (Cint,), k))
+    names = String[]
+    for i in 0:count-1
+        p = ccall(_symbol(:oqsjulia_identifier), Cstring, (Cint, Csize_t), k, i)
+        p == C_NULL && continue
+        name = unsafe_string(p)
+        if !enabled || ccall(_symbol(:oqsjulia_enabled), Cint, (Cint, Cstring), k, name) != 0
+            push!(names, name)
+        end
+    end
+    names
+end
+
+abstract type AbstractAlgorithm end
+
+mutable struct KEM <: AbstractAlgorithm
+    ptr::Ptr{Cvoid}
+    name::String
+    guard::ReentrantLock
+end
+
+mutable struct Signature <: AbstractAlgorithm
+    ptr::Ptr{Cvoid}
+    name::String
+    guard::ReentrantLock
+end
+
+_kind(::KEM) = _KEM
+_kind(::Signature) = _SIG
+
+function _new(::Type{T}, name::AbstractString, kind::Cint) where T<:AbstractAlgorithm
+    s = String(name)
+    s in algorithms(kind == _KEM ? :kem : :signature; enabled=false) ||
+        throw(ArgumentError("unknown liboqs algorithm: $s"))
+    ccall(_symbol(:oqsjulia_enabled), Cint, (Cint, Cstring), kind, s) != 0 ||
+        throw(ArgumentError("liboqs algorithm is disabled in this build: $s"))
+    p = ccall(_symbol(:oqsjulia_new), Ptr{Cvoid}, (Cint, Cstring), kind, s)
+    p == C_NULL && throw(OQSError("create $s", -3))
+    obj = T(p, s, ReentrantLock())
+    finalizer(close, obj)
+    obj
+end
+
+"Open a liboqs key encapsulation algorithm by its exact name."
+KEM(name::AbstractString) = _new(KEM, name, _KEM)
+"Open a liboqs stateless signature algorithm by its exact name."
+Signature(name::AbstractString) = _new(Signature, name, _SIG)
+
+function close(x::AbstractAlgorithm)
+    lock(x.guard) do
+        if x.ptr != C_NULL
+            ccall(_symbol(:oqsjulia_free), Cvoid, (Cint, Ptr{Cvoid}), _kind(x), x.ptr)
+            x.ptr = C_NULL
+        end
+    end
+    nothing
+end
+isopen(x::AbstractAlgorithm) = lock(x.guard) do
+    x.ptr != C_NULL
+end
+
+function _with_handle(f, x::AbstractAlgorithm)
+    lock(x.guard) do
+        x.ptr == C_NULL && throw(ArgumentError("$(typeof(x)) handle is closed"))
+        f(x.ptr)
+    end
+end
+
+function _size(x::AbstractAlgorithm, field::Int)
+    _with_handle(x) do p
+        Int(ccall(_symbol(:oqsjulia_size), Csize_t,
+                  (Cint, Ptr{Cvoid}, Cint), _kind(x), p, field))
+    end
+end
+
+"Return a named tuple of liboqs-reported sizes and algorithm properties."
+function metadata(x::KEM)
+    _with_handle(x) do p
+        size(f) = Int(ccall(_symbol(:oqsjulia_size), Csize_t, (Cint, Ptr{Cvoid}, Cint), _KEM, p, f))
+        flag(f) = Int(ccall(_symbol(:oqsjulia_flag), Cint, (Cint, Ptr{Cvoid}, Cint), _KEM, p, f))
+        av = unsafe_string(ccall(_symbol(:oqsjulia_alg_version), Cstring, (Cint, Ptr{Cvoid}), _KEM, p))
+        (name=x.name, algorithm_version=av, claimed_nist_level=flag(1), ind_cca=flag(2) != 0,
+         public_key_bytes=size(1), secret_key_bytes=size(2), ciphertext_bytes=size(3), shared_secret_bytes=size(4))
+    end
+end
+function metadata(x::Signature)
+    _with_handle(x) do p
+        size(f) = Int(ccall(_symbol(:oqsjulia_size), Csize_t, (Cint, Ptr{Cvoid}, Cint), _SIG, p, f))
+        flag(f) = Int(ccall(_symbol(:oqsjulia_flag), Cint, (Cint, Ptr{Cvoid}, Cint), _SIG, p, f))
+        av = unsafe_string(ccall(_symbol(:oqsjulia_alg_version), Cstring, (Cint, Ptr{Cvoid}), _SIG, p))
+        (name=x.name, algorithm_version=av, claimed_nist_level=flag(1), euf_cma=flag(2) != 0,
+         suf_cma=flag(3) != 0, public_key_bytes=size(1), secret_key_bytes=size(2), maximum_signature_bytes=size(3))
+    end
+end
+
+"Native-owned bytes cleared on `close`. `copy(secret)` makes an ordinary Julia array."
+mutable struct SecretBytes
+    ptr::Ptr{UInt8}
+    n::Int
+    guard::ReentrantLock
+end
+function SecretBytes(n::Integer)
+    n > 0 || throw(ArgumentError("secret length must be positive"))
+    p = ccall(_symbol(:oqsjulia_secret_new), Ptr{UInt8}, (Csize_t,), n)
+    p == C_NULL && throw(OutOfMemoryError())
+    secret = SecretBytes(p, Int(n), ReentrantLock())
+    finalizer(close, secret)
+    secret
+end
+function close(s::SecretBytes)
+    lock(s.guard) do
+        if s.ptr != C_NULL
+            ccall(_symbol(:oqsjulia_secret_free), Cvoid, (Ptr{UInt8}, Csize_t), s.ptr, s.n)
+            s.ptr = C_NULL
+        end
+    end
+    nothing
+end
+isopen(s::SecretBytes) = lock(s.guard) do
+    s.ptr != C_NULL
+end
+length(s::SecretBytes) = s.n
+function _with_secret(f, s::SecretBytes)
+    lock(s.guard) do
+        s.ptr == C_NULL && throw(ArgumentError("secret is closed"))
+        f(s.ptr)
+    end
+end
+function copy(s::SecretBytes)
+    _with_secret(s) do p
+        out = Vector{UInt8}(undef, s.n)
+        GC.@preserve out begin
+            unsafe_copyto!(pointer(out), p, s.n)
+        end
+        out
+    end
+end
+Base.deepcopy_internal(::SecretBytes, ::IdDict) =
+    throw(ArgumentError("SecretBytes cannot be deep-copied; use copy(secret) to create an ordinary byte array"))
+Base.deepcopy_internal(::AbstractAlgorithm, ::IdDict) =
+    throw(ArgumentError("native algorithm handles cannot be deep-copied"))
+"Compare two open secrets in constant time when lengths match."
+function secretequal(a::SecretBytes, b::SecretBytes)
+    a === b && return _with_secret(_ -> true, a)
+    first, second = objectid(a) < objectid(b) ? (a, b) : (b, a)
+    lock(first.guard) do
+        lock(second.guard) do
+            (a.ptr == C_NULL || b.ptr == C_NULL) && throw(ArgumentError("secret is closed"))
+            a.n == b.n || return false
+            ccall(_symbol(:oqsjulia_secret_equal), Cint,
+                  (Ptr{UInt8}, Ptr{UInt8}, Csize_t), a.ptr, b.ptr, a.n) == 1
+        end
+    end
+end
+
+function _check(actual::Integer, expected::Integer, what::AbstractString)
+    actual == expected || throw(ArgumentError("$what must be $expected bytes; got $actual"))
+end
+function _status(code::Integer, operation::String)
+    code == 0 && return nothing
+    code == -2 && throw(ArgumentError("invalid buffer length in $operation"))
+    throw(OQSError(operation, code))
+end
+
+function keypair(k::KEM)
+    _with_handle(k) do p
+        pk = Vector{UInt8}(undef, _size(k, 1))
+        sk = SecretBytes(_size(k, 2))
+        try
+            _with_secret(sk) do q
+                _status(ccall(_symbol(:oqsjulia_kem_keypair), Cint,
+                              (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                              p, pk, length(pk), q, sk.n), "KEM keypair")
+            end
+            (pk, sk)
+        catch
+            close(sk)
+            rethrow()
+        end
+    end
+end
+function keypair(s::Signature)
+    _with_handle(s) do p
+        pk = Vector{UInt8}(undef, _size(s, 1))
+        sk = SecretBytes(_size(s, 2))
+        try
+            _with_secret(sk) do q
+                _status(ccall(_symbol(:oqsjulia_sig_keypair), Cint,
+                              (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                              p, pk, length(pk), q, sk.n), "signature keypair")
+            end
+            (pk, sk)
+        catch
+            close(sk)
+            rethrow()
+        end
+    end
+end
+
+function encapsulate(k::KEM, public_key::AbstractVector{UInt8})
+    _with_handle(k) do p
+        _check(length(public_key), _size(k, 1), "public key")
+        pk = Vector{UInt8}(public_key)
+        ct = Vector{UInt8}(undef, _size(k, 3))
+        ss = SecretBytes(_size(k, 4))
+        try
+            _with_secret(ss) do q
+                _status(ccall(_symbol(:oqsjulia_kem_encaps), Cint,
+                              (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                              p, ct, length(ct), q, ss.n, pk, length(pk)), "KEM encapsulation")
+            end
+            (ct, ss)
+        catch
+            close(ss)
+            rethrow()
+        end
+    end
+end
+function decapsulate(k::KEM, ciphertext::AbstractVector{UInt8}, secret_key::SecretBytes)
+    _with_handle(k) do p
+        _check(length(ciphertext), _size(k, 3), "ciphertext")
+        ct = Vector{UInt8}(ciphertext)
+        _with_secret(secret_key) do sk
+            _check(secret_key.n, _size(k, 2), "secret key")
+            ss = SecretBytes(_size(k, 4))
+            try
+                _with_secret(ss) do q
+                    _status(ccall(_symbol(:oqsjulia_kem_decaps), Cint,
+                                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                                  p, q, ss.n, ct, length(ct), sk, secret_key.n), "KEM decapsulation")
+                end
+                ss
+            catch
+                close(ss)
+                rethrow()
+            end
+        end
+    end
+end
+
+function sign(s::Signature, message::AbstractVector{UInt8}, secret_key::SecretBytes)
+    _with_handle(s) do p
+        msg = Vector{UInt8}(message)
+        _with_secret(secret_key) do sk
+            _check(secret_key.n, _size(s, 2), "secret key")
+            sig = Vector{UInt8}(undef, _size(s, 3))
+            actual = Ref{Csize_t}(0)
+            _status(ccall(_symbol(:oqsjulia_sig_sign), Cint,
+                          (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Csize_t}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                          p, sig, length(sig), actual, msg, length(msg), sk, secret_key.n), "signing")
+            resize!(sig, Int(actual[]))
+            sig
+        end
+    end
+end
+sign(s::Signature, message::AbstractString, secret_key::SecretBytes) = sign(s, Vector{UInt8}(codeunits(message)), secret_key)
+
+function verify(s::Signature, message::AbstractVector{UInt8}, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8})
+    _with_handle(s) do p
+        _check(length(public_key), _size(s, 1), "public key")
+        length(signature) <= _size(s, 3) || throw(ArgumentError("signature exceeds maximum length"))
+        msg, sig, pk = Vector{UInt8}(message), Vector{UInt8}(signature), Vector{UInt8}(public_key)
+        code = ccall(_symbol(:oqsjulia_sig_verify), Cint,
+                     (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                     p, msg, length(msg), sig, length(sig), pk, length(pk))
+        code == -4 && return false
+        _status(code, "verification")
+        true
+    end
+end
+verify(s::Signature, message::AbstractString, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}) =
+    verify(s, Vector{UInt8}(codeunits(message)), signature, public_key)
+
+end # module
