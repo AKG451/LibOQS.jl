@@ -4,22 +4,65 @@ on:
   pull_request:
 
 jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13'
+      - name: Build and test against liboqs_jll
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build(); Pkg.test()'
+
   linux:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        julia-version: ['1.10', '1']
+        include:
+          - julia-version: '1.10'
+            oqs-build: minimal
+          - julia-version: '1.13'
+            oqs-build: minimal
+          - julia-version: '1.13'
+            oqs-build: default
+          - julia-version: '1.13'
+            oqs-build: jll
+          - julia-version: '1.10'
+            oqs-build: jll
+    env:
+      JULIA_NUM_THREADS: '4'
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.julia-version }}
       - name: Build liboqs 0.16.0
+        if: matrix.oqs-build != 'jll'
         run: |
           git clone --branch 0.16.0 --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
-          cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65'
+          if [ '${{ matrix.oqs-build }}' = minimal ]; then
+            cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65'
+          else
+            cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON
+          fi
           cmake --build /tmp/liboqs/build --parallel 2
       - name: Build and test shim
+        if: matrix.oqs-build != 'jll'
         run: bash scripts/build-local.sh /tmp/liboqs/build
+      - name: Build shim against liboqs_jll
+        if: matrix.oqs-build == 'jll'
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build()'
       - name: Test Julia package
         run: julia --project=. -e 'using Pkg; Pkg.test()'
+      - name: Sanitized native boundary test
+        if: matrix.oqs-build == 'minimal' && matrix.julia-version == '1.13'
+        run: |
+          cmake -S . -B build/sanitized-shim \
+            -DOQS_INCLUDE_DIR=/tmp/liboqs/build/include \
+            -DOQS_LIBRARY=/tmp/liboqs/build/lib/liboqs.a \
+            -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' \
+            -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined' \
+            -DCMAKE_SHARED_LINKER_FLAGS='-fsanitize=address,undefined'
+          cmake --build build/sanitized-shim --parallel 2
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
+            ctest --test-dir build/sanitized-shim --output-on-failure
