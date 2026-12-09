@@ -5,12 +5,13 @@ import Base: close, isopen, length, copy, sign
 
 export KEM, Signature, StatefulSignature, SecretBytes, OQSError, algorithms, version, metadata,
        keypair, encapsulate, decapsulate, sign, verify, secretequal,
-       randombytes, randomsecret, set_random_source!, memcleanse!,
+       randombytes, randomsecret, set_random_source!, set_native_random_source!, memcleanse!,
        StatefulKeyStore, create_stateful_key!, remaining_signatures, total_signatures
 
 const _lib = Ref{Ptr{Cvoid}}(C_NULL)
 const _rng_guard = ReentrantLock()
 const _rng_frozen = Ref(false)
+const _rng_libraries = Ptr{Cvoid}[]
 const _KEM = Cint(1)
 const _SIG = Cint(2)
 const _STFL = Cint(3)
@@ -27,7 +28,7 @@ function __init__()
     isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 7 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 7; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
+    abi == 8 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 8; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
@@ -78,6 +79,25 @@ function set_random_source!(name::AbstractString)
         _rng_frozen[] && throw(ArgumentError("random source must be selected before creating an algorithm handle"))
         code = ccall(_symbol(:oqsjulia_rng_switch), Cint, (Cstring,), String(name))
         code == 0 || throw(ArgumentError("unsupported liboqs random source: $name"))
+    end
+    nothing
+end
+
+"Select a native C RNG callback from a shared library before creating algorithm handles."
+function set_native_random_source!(library_path::AbstractString, symbol::Symbol)
+    lock(_rng_guard) do
+        _rng_frozen[] && throw(ArgumentError("random source must be selected before creating an algorithm handle"))
+        library = Libdl.dlopen(String(library_path))
+        callback = try
+            Libdl.dlsym(library, symbol)
+        catch
+            Libdl.dlclose(library)
+            rethrow()
+        end
+        # Root the library for process lifetime: liboqs stores the function pointer globally.
+        push!(_rng_libraries, library)
+        _status(ccall(_symbol(:oqsjulia_rng_custom), Cint, (Ptr{Cvoid},), callback),
+                "custom random source selection")
     end
     nothing
 end

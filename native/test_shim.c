@@ -13,6 +13,9 @@ struct stored_state {
     uint8_t *bytes;
     size_t length;
 };
+static void fixed_rng(uint8_t *out, size_t length) {
+    memset(out, 0x5a, length);
+}
 static OQS_STATUS store_state(uint8_t *bytes, size_t length, void *context) {
     struct stored_state *state = context;
     uint8_t *replacement = OQS_MEM_malloc(length);
@@ -36,7 +39,7 @@ static void save_blob(const char *directory, const char *name, const uint8_t *by
 }
 
 int main(int argc, char **argv) {
-    assert(oqsjulia_abi() == 7);
+    assert(oqsjulia_abi() == 8);
     assert(oqsjulia_count(3) > 0);
     assert(oqsjulia_identifier(3, (size_t) oqsjulia_count(3)) == NULL);
     uint8_t sensitive[] = {0x01, 0x02, 0x03};
@@ -49,6 +52,11 @@ int main(int argc, char **argv) {
     assert(oqsjulia_randombytes(randomness, sizeof(randomness)) == 0);
     assert(oqsjulia_randombytes(NULL, 1) == -2);
     assert(oqsjulia_rng_switch("invalid") == -3);
+    assert(oqsjulia_rng_custom(NULL) == -2);
+    assert(oqsjulia_rng_custom(fixed_rng) == 0);
+    assert(oqsjulia_randombytes(randomness, sizeof(randomness)) == 0);
+    for (size_t i = 0; i < sizeof(randomness); i++) assert(randomness[i] == 0x5a);
+    assert(oqsjulia_rng_switch("system") == 0);
     assert(strcmp(oqsjulia_header_version(), oqsjulia_runtime_version()) == 0);
     assert(oqsjulia_count(1) > 0 && oqsjulia_count(2) > 0);
     assert(oqsjulia_identifier(1, (size_t) oqsjulia_count(1)) == NULL);

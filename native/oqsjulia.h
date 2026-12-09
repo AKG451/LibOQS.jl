@@ -3,13 +3,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* ABI 7. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
+/* ABI 8. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
  * -3 liboqs failure, -4 signature mismatch, -5 unsupported context,
  * -6 unsupported seeded KEM operation. */
 int oqsjulia_abi(void);
 int oqsjulia_memcleanse(uint8_t *bytes, size_t len);
 int oqsjulia_randombytes(uint8_t *out, size_t len);
 int oqsjulia_rng_switch(const char *name);
+int oqsjulia_rng_custom(void (*callback)(uint8_t *, size_t));
 const char *oqsjulia_header_version(void);
 const char *oqsjulia_runtime_version(void);
 int oqsjulia_init(void);

@@ -11,7 +11,7 @@ This comparison covers the public cryptographic wrapper APIs as of 9 December 20
 | Stateful signature discovery, metadata, verification | Yes, opt-in liboqs build | No | No | Yes, when enabled |
 | Stateful key generation and signing | Yes, opt-in liboqs build | No | No | Yes, opt-in build and caller-managed durable store |
 | liboqs random bytes and built-in source selection | Yes | Yes | Yes | Yes |
-| Custom RNG callback | Yes | Yes | No | No |
+| Custom RNG callback | Yes | Yes | No | Yes, native C shared library callback |
 | Explicit liboqs thread/process shutdown | Yes | Yes | No documented public API | No |
 | Native-owned clearable secret buffers | No general wrapper type | No general wrapper type | No general wrapper type | Yes |
 | Checked input lengths at the native boundary | Yes in current releases | Public inputs checked in current code | Selected inputs checked | Yes |
@@ -21,7 +21,7 @@ Sources: [Python wrapper](https://github.com/open-quantum-safe/liboqs-python/blo
 ## Release work remaining
 
 1. Harden stateful signing for release with a reviewed durable store integration and rollback protection. The new `StatefulKeyStore` API requires the application to provide exclusive cross-process transactions and durable saves; these guarantees cannot be verified by the wrapper. A signing key must never be loaded independently in two processes, because that can reuse one-time signing material. The standard `liboqs_jll` build currently has stateful algorithms disabled.
-2. Decide whether to expose a custom RNG callback. A Julia callback cannot safely be invoked from an arbitrary native thread and liboqs's callback returns no error, so this needs a native-only design or a documented exclusion.
+2. Validate native C RNG callback loading on each claimed platform. Julia function callbacks remain excluded because liboqs may invoke them from unmanaged native threads, and its callback has no error return.
 3. Validate against the final liboqs 0.17.0 release once it exists, update the `liboqs_jll` dependency and shim recipe, and test all enabled algorithm families on the platforms claimed as supported. Local 0.17.0-rc1 default-build testing passed 31 enabled KEMs and 293 stateless signatures on Linux; the 0.16.0 JLL sweep passed 41 KEMs and 221 stateless signatures.
 4. Publish the shim JLL, test a fresh installation without a compiler, run GitHub CI, and register the Julia package. The local commits have not reached GitHub because this environment has no connected GitHub credentials.
 

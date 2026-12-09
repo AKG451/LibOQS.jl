@@ -83,6 +83,11 @@ jobs:
         run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build()'
       - name: Test Julia package
         run: julia --project=. -e 'using Pkg; Pkg.test()'
+      - name: Test native C RNG callback
+        if: matrix.oqs-build == 'jll' && matrix.julia-version == '1.13'
+        run: |
+          cc -shared -fPIC test/native_rng.c -o build/test_rng.so
+          julia --project=. test/native_rng.jl build/test_rng.so
       - name: Sweep liboqs 0.17 release candidate algorithms
         if: matrix.oqs-build == 'prerelease-default'
         run: julia --project=. scripts/sweep-algorithms.jl

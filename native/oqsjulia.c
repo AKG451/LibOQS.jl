@@ -5,7 +5,7 @@
 
 #define OQSJULIA_MAX_STATE_BYTES (64u * 1024u * 1024u)
 
-int oqsjulia_abi(void) { return 7; }
+int oqsjulia_abi(void) { return 8; }
 int oqsjulia_memcleanse(uint8_t *bytes, size_t len) {
     if (!bytes && len) return -2;
     if (len) OQS_MEM_cleanse(bytes, len);
@@ -19,6 +19,11 @@ int oqsjulia_randombytes(uint8_t *out, size_t len) {
 int oqsjulia_rng_switch(const char *name) {
     if (!name) return -2;
     return OQS_randombytes_switch_algorithm(name) == OQS_SUCCESS ? 0 : -3;
+}
+int oqsjulia_rng_custom(void (*callback)(uint8_t *, size_t)) {
+    if (!callback) return -2;
+    OQS_randombytes_custom_algorithm(callback);
+    return 0;
 }
 const char *oqsjulia_header_version(void) { return OQS_VERSION_TEXT; }
 const char *oqsjulia_runtime_version(void) { return OQS_version(); }
