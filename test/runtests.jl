@@ -10,6 +10,9 @@ using Test, LibOQS
     @test length(secret) == 32
     close(secret)
     @test !isopen(secret)
+    copied = UInt8[0x01, 0x02, 0x03]
+    @test memcleanse!(copied) === copied
+    @test all(iszero, copied)
 end
 
 @testset "discovery" begin

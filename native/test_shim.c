@@ -25,9 +25,13 @@ static OQS_STATUS store_state(uint8_t *bytes, size_t length, void *context) {
 }
 
 int main(void) {
-    assert(oqsjulia_abi() == 5);
+    assert(oqsjulia_abi() == 6);
     assert(oqsjulia_count(3) > 0);
     assert(oqsjulia_identifier(3, (size_t) oqsjulia_count(3)) == NULL);
+    uint8_t sensitive[] = {0x01, 0x02, 0x03};
+    assert(oqsjulia_memcleanse(sensitive, sizeof(sensitive)) == 0);
+    assert(sensitive[0] == 0 && sensitive[1] == 0 && sensitive[2] == 0);
+    assert(oqsjulia_memcleanse(NULL, 1) == -2);
     assert(oqsjulia_init() == 0);
     uint8_t randomness[32];
     assert(oqsjulia_rng_switch("system") == 0);

@@ -1,6 +1,6 @@
 # Development
 
-The C shim in `native/oqsjulia.c` is the only code that reads liboqs structs. Every cryptographic call accepts explicit lengths and rejects invalid buffers before calling liboqs. Status codes are 0 for success, -1 for invalid handle, -2 for invalid length or buffer, -3 for native failure, -4 for signature mismatch, -5 for unsupported signature context, and -6 for an unsupported seeded KEM operation. The shim reports ABI 5 and checks the compile-time liboqs version against the linked runtime version at initialization.
+The C shim in `native/oqsjulia.c` is the only code that reads liboqs structs. Every cryptographic call accepts explicit lengths and rejects invalid buffers before calling liboqs. Status codes are 0 for success, -1 for invalid handle, -2 for invalid length or buffer, -3 for native failure, -4 for signature mismatch, -5 for unsupported signature context, and -6 for an unsupported seeded KEM operation. The shim reports ABI 6 and checks the compile-time liboqs version against the linked runtime version at initialization.
 
 Build against the registered `liboqs_jll` binary:
 
@@ -17,3 +17,7 @@ A separate minimal liboqs 0.17.0-rc1 build has passed the native and Julia suite
 A separate clean source copy, with `deps/liboqsjulia.so` and `Manifest.toml` removed, has also passed `Pkg.instantiate()`, `Pkg.build()`, and `Pkg.test()` on Linux. This checks that the source package does not depend on a leftover compiled shim from this checkout.
 
 The CI minimal-build job also compiles the C shim with AddressSanitizer and UndefinedBehaviorSanitizer and runs the native test. Leak detection is disabled for that test; the checked environment used for local validation runs processes under ptrace, which prevents LeakSanitizer from operating.
+
+Run `julia --project=. scripts/sweep-algorithms.jl` for an optional round trip through every KEM and stateless signature enabled by the loaded liboqs build. It reports each algorithm and any failure. This can take much longer than the default test suite and checks API interoperability, not cryptographic security.
+
+The full sweep passed locally on Linux with the registered liboqs 0.16.0 JLL: all 41 enabled KEM identifiers and 221 enabled stateless signature identifiers completed key generation and a round trip. The default CI suite remains shorter; a manual GitHub workflow runs the full sweep.

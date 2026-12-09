@@ -5,7 +5,7 @@ import Base: close, isopen, length, copy, sign
 
 export KEM, Signature, StatefulSignature, SecretBytes, OQSError, algorithms, version, metadata,
        keypair, encapsulate, decapsulate, sign, verify, secretequal,
-       randombytes, randomsecret, set_random_source!
+       randombytes, randomsecret, set_random_source!, memcleanse!
 
 const _lib = Ref{Ptr{Cvoid}}(C_NULL)
 const _rng_guard = ReentrantLock()
@@ -26,7 +26,7 @@ function __init__()
     isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 5 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 5; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
+    abi == 6 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 6; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
@@ -34,6 +34,13 @@ function __init__()
         error("liboqs header/library version mismatch: shim built with $header, loaded $runtime")
     end
     _rng_frozen[] = false
+end
+
+"Clear an ordinary Julia byte vector in place using liboqs's cleanse primitive."
+function memcleanse!(bytes::Vector{UInt8})
+    _status(ccall(_symbol(:oqsjulia_memcleanse), Cint,
+                  (Ptr{UInt8}, Csize_t), bytes, length(bytes)), "memory cleanse")
+    bytes
 end
 
 "Return `n` bytes from liboqs's cryptographic random generator."

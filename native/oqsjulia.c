@@ -3,7 +3,12 @@
 #include <oqs/oqsconfig.h>
 #include <string.h>
 
-int oqsjulia_abi(void) { return 5; }
+int oqsjulia_abi(void) { return 6; }
+int oqsjulia_memcleanse(uint8_t *bytes, size_t len) {
+    if (!bytes && len) return -2;
+    if (len) OQS_MEM_cleanse(bytes, len);
+    return 0;
+}
 int oqsjulia_randombytes(uint8_t *out, size_t len) {
     if (!out && len) return -2;
     if (len) OQS_randombytes(out, len);
