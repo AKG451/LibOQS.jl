@@ -73,6 +73,12 @@ jobs:
         run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build()'
       - name: Test Julia package
         run: julia --project=. -e 'using Pkg; Pkg.test()'
+      - name: Verify native XMSS vector from Julia
+        if: matrix.oqs-build == 'prerelease-stateful'
+        run: |
+          mkdir -p build/stfl-vector
+          build/test_shim build/stfl-vector
+          julia --project=. test/stateful_vector.jl build/stfl-vector
       - name: Sanitized native boundary test
         if: matrix.oqs-build == 'minimal' && matrix.julia-version == '1.13'
         run: |

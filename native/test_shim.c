@@ -23,8 +23,19 @@ static OQS_STATUS store_state(uint8_t *bytes, size_t length, void *context) {
     state->length = length;
     return OQS_SUCCESS;
 }
+static void save_blob(const char *directory, const char *name, const uint8_t *bytes, size_t length) {
+    size_t path_length = strlen(directory) + strlen(name) + 2;
+    char *path = malloc(path_length);
+    assert(path != NULL);
+    assert(snprintf(path, path_length, "%s/%s", directory, name) > 0);
+    FILE *file = fopen(path, "wb");
+    assert(file != NULL);
+    assert(fwrite(bytes, 1, length, file) == length);
+    assert(fclose(file) == 0);
+    free(path);
+}
 
-int main(void) {
+int main(int argc, char **argv) {
     assert(oqsjulia_abi() == 6);
     assert(oqsjulia_count(3) > 0);
     assert(oqsjulia_identifier(3, (size_t) oqsjulia_count(3)) == NULL);
@@ -139,6 +150,11 @@ int main(void) {
         assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg) - 1, signature, actual, pk, pn) == -4);
         assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg), NULL, 0, pk, pn) == -4);
         assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg), signature, actual, pk, pn - 1) == -2);
+        if (argc > 1) {
+            save_blob(argv[1], "public_key.bin", pk, pn);
+            save_blob(argv[1], "signature.bin", signature, actual);
+            save_blob(argv[1], "message.bin", msg, sizeof(msg));
+        }
         OQS_MEM_secure_free(persisted.bytes, persisted.length);
         OQS_SIG_STFL_SECRET_KEY_free(stateful_sk);
         free(pk); free(signature); oqsjulia_free(3, stateful);
