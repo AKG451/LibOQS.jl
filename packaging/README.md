@@ -1,8 +1,8 @@
 # Binary packaging
 
-`build_tarballs.jl` builds the checked C shim as a separate BinaryBuilder product linked to `liboqs_jll` 0.16.0. The recipe uses the same native sources and CMake file as the Julia package. Its output artifact contains `liboqsjulia` and the project license; `liboqs` remains an external JLL dependency. `yggdrasil/build_tarballs.jl` is a standalone submission recipe pinned to the tested source commit.
+`build_tarballs.jl` builds the checked C shim as a separate BinaryBuilder product linked to `liboqs_jll` 0.16.0. The recipe uses the same native sources and CMake file as the Julia package. Its output artifact contains `liboqsjulia` and the project license; `liboqs` remains an external JLL dependency. `yggdrasil/build_tarballs.jl` is a standalone submission recipe pinned to source commit `22c3b8b` (shim ABI 6). That commit must be pushed to GitHub before Yggdrasil can fetch it.
 
-The local x86_64 Linux recipe build passed BinaryBuilder's dependency audit, and the resulting library passed `Pkg.test()` with `liboqs_jll` 0.16.0 loaded. This is a packaging proof, not yet a published JLL. The package currently compiles the shim during `Pkg.build()`.
+The local x86_64 Linux recipe build for shim ABI 6 passed BinaryBuilder's dependency audit, and the resulting library passed the Julia test suite with `liboqs_jll` 0.16.0 loaded. This is a packaging proof, not yet a published JLL. The package currently compiles the shim during `Pkg.build()`.
 
 To prepare an installable release:
 
