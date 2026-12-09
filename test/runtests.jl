@@ -57,6 +57,19 @@ end
     @test length(pk) == m.public_key_bytes
     @test length(sk) == m.secret_key_bytes
     @test m.supports_seeded_keypair && m.supports_seeded_encapsulation
+    if "BIKE-L1" in algorithms(:kem)
+        unseeded = KEM("BIKE-L1")
+        try
+            unseeded_info = metadata(unseeded)
+            @test unseeded_info.keypair_seed_bytes == 0
+            @test unseeded_info.encapsulation_seed_bytes == 0
+            @test !unseeded_info.supports_seeded_keypair
+            @test !unseeded_info.supports_seeded_encapsulation
+            @test_throws ArgumentError keypair(unseeded; seed=UInt8[])
+        finally
+            close(unseeded)
+        end
+    end
     key_seed = SecretBytes(fill(UInt8(0x42), m.keypair_seed_bytes))
     seeded_pk1, seeded_sk1 = keypair(k; seed=key_seed)
     seeded_pk2, seeded_sk2 = keypair(k; seed=key_seed)

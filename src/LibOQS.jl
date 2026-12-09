@@ -194,7 +194,8 @@ function metadata(x::KEM)
         (name=x.name, algorithm_version=av, claimed_nist_level=flag(1), ind_cca=flag(2) != 0,
          public_key_bytes=size(1), secret_key_bytes=size(2), ciphertext_bytes=size(3), shared_secret_bytes=size(4),
          keypair_seed_bytes=size(5), encapsulation_seed_bytes=size(6),
-         supports_seeded_keypair=flag(3) != 0, supports_seeded_encapsulation=flag(4) != 0)
+         supports_seeded_keypair=flag(3) != 0 && size(5) > 0,
+         supports_seeded_encapsulation=flag(4) != 0 && size(6) > 0)
     end
 end
 function metadata(x::Signature)

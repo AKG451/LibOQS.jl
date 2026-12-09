@@ -2,6 +2,54 @@
 # Full enabled-algorithm smoke sweep. This can take much longer than Pkg.test().
 using LibOQS
 
+function check_seeded_kem(kem, pk, sk)
+    info = metadata(kem)
+    if info.supports_seeded_keypair
+        seed = randomsecret(info.keypair_seed_bytes)
+        try
+            first_pk, first_sk = keypair(kem; seed)
+            try
+                second_pk, second_sk = keypair(kem; seed)
+                try
+                    first_pk == second_pk || error("seeded public keys differ")
+                    secretequal(first_sk, second_sk) || error("seeded secret keys differ")
+                finally
+                    close(second_sk)
+                end
+            finally
+                close(first_sk)
+            end
+        finally
+            close(seed)
+        end
+    end
+    if info.supports_seeded_encapsulation
+        seed = randomsecret(info.encapsulation_seed_bytes)
+        try
+            first_ct, first_ss = encapsulate(kem, pk; seed)
+            try
+                second_ct, second_ss = encapsulate(kem, pk; seed)
+                try
+                    first_ct == second_ct || error("seeded ciphertexts differ")
+                    secretequal(first_ss, second_ss) || error("seeded shared secrets differ")
+                    receiver = decapsulate(kem, first_ct, sk)
+                    try
+                        secretequal(first_ss, receiver) || error("seeded shared secret does not decapsulate")
+                    finally
+                        close(receiver)
+                    end
+                finally
+                    close(second_ss)
+                end
+            finally
+                close(first_ss)
+            end
+        finally
+            close(seed)
+        end
+    end
+end
+
 function check_kem(name)
     kem = KEM(name)
     try
@@ -18,6 +66,7 @@ function check_kem(name)
             finally
                 close(sender)
             end
+            check_seeded_kem(kem, pk, sk)
         finally
             close(sk)
         end

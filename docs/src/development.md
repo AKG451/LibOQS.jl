@@ -18,6 +18,6 @@ A separate clean source copy, with `deps/liboqsjulia.so` and `Manifest.toml` rem
 
 The CI minimal-build job also compiles the C shim with AddressSanitizer and UndefinedBehaviorSanitizer and runs the native test. Leak detection is disabled for that test; the checked environment used for local validation runs processes under ptrace, which prevents LeakSanitizer from operating.
 
-Run `julia --project=. scripts/sweep-algorithms.jl` for an optional round trip through every KEM and stateless signature enabled by the loaded liboqs build. It reports each algorithm and any failure. This can take much longer than the default test suite and checks API interoperability, not cryptographic security.
+Run `julia --project=. scripts/sweep-algorithms.jl` for an optional round trip through every KEM and stateless signature enabled by the loaded liboqs build. It also checks deterministic seeded key generation and encapsulation wherever the KEM advertises usable support. It reports each algorithm and any failure. This can take much longer than the default test suite and checks API interoperability, not cryptographic security.
 
 The full sweep passed locally on Linux with the registered liboqs 0.16.0 JLL: all 41 enabled KEM identifiers and 221 enabled stateless signature identifiers completed key generation and a round trip. The 0.17.0-rc1 default build passed 31 KEM and 293 stateless signature identifiers. The default JLL CI suite remains shorter; a manual GitHub workflow runs its full sweep, while the 0.17 release-candidate CI job runs its full sweep automatically.
