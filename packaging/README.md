@@ -11,4 +11,4 @@ To prepare an installable release:
 3. Once `liboqsjulia_jll` is registered, depend on it in `Project.toml` and load its library product in `src/LibOQS.jl`. Remove the default compile step while retaining `LIBOQS_JULIA_LIBRARY` for development overrides.
 4. Test a fresh `Pkg.add` installation without CMake or a compiler, run the package suite on every platform claimed in the README, and tag the Julia package release.
 
-Do not assume a successful cross compilation proves runtime compatibility on that target. The CI macOS job is prepared but has not yet run; Windows needs a compatible shim build and runtime test before being claimed as supported.
+Do not assume a successful cross compilation proves runtime compatibility on that target. The source-build CI job passed on macOS; Windows needs a compatible shim build and runtime test before being claimed as supported.
