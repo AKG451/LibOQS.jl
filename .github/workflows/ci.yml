@@ -46,6 +46,9 @@ jobs:
           - julia-version: '1.13'
             oqs-build: prerelease-stateful
             oqs-version: '0.17.0-rc1'
+          - julia-version: '1.13'
+            oqs-build: prerelease-default
+            oqs-version: '0.17.0-rc1'
     env:
       JULIA_NUM_THREADS: '4'
     steps:
@@ -59,6 +62,8 @@ jobs:
           git clone --branch '${{ matrix.oqs-version || '0.16.0' }}' --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
           if [ '${{ matrix.oqs-build }}' = prerelease-stateful ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65;SIG_STFL_xmss_sha256_h10' -DOQS_ENABLE_SIG_STFL_XMSS=ON -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON
+          elif [ '${{ matrix.oqs-build }}' = prerelease-default ]; then
+            cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF
           elif [ '${{ matrix.oqs-build }}' = minimal ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65'
           else
@@ -73,6 +78,9 @@ jobs:
         run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build()'
       - name: Test Julia package
         run: julia --project=. -e 'using Pkg; Pkg.test()'
+      - name: Sweep liboqs 0.17 release candidate algorithms
+        if: matrix.oqs-build == 'prerelease-default'
+        run: julia --project=. scripts/sweep-algorithms.jl
       - name: Verify native XMSS vector from Julia
         if: matrix.oqs-build == 'prerelease-stateful'
         run: |

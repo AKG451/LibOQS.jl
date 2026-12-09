@@ -21,3 +21,5 @@ KEM metadata includes byte lengths for public and secret keys, ciphertext, share
 Stateful signature metadata reports public-key, secret-key, and maximum signature lengths, algorithm version, EUF-CMA and SUF-CMA flags, and `supports_keygen_and_sign`. The latter reflects liboqs's build option; Julia currently exposes verification only.
 
 Run `julia --project=. examples/sizes.jl` for a table of the enabled algorithms' reported sizes. The table is generated from your installed liboqs build.
+
+The [liboqs 0.17.0-rc1 release notes](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0-rc1) report that UOV, MAYO, and SNOVA changed parameters or outputs even where identifiers stayed the same. Store the liboqs version alongside persisted keys and signatures, and test cross-version interoperability before exchanging them.
