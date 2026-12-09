@@ -7,7 +7,7 @@ version = v"0.1.0"
 
 sources = [GitSource(
     "https://github.com/AKG451/liboqs-julia.git",
-    "a80f7a4c0f754b0e31a4e168ace4d6c63893a07a",
+    "3ffe32a97729fcf5a2bfc983d97ae27964d28491",
 )]
 
 script = raw"""
