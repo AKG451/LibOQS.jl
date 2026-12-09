@@ -1,0 +1,27 @@
+# API coverage and release target
+
+This comparison covers the public cryptographic wrapper APIs as of 9 December 2026. The [liboqs 0.17.0-rc1 release](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0-rc1) is a pre-release; 0.16.0 remains the latest stable release. Algorithm names and availability depend on the linked liboqs build.
+
+| Capability | Python | Go | Java | liboqs-julia now |
+|---|---|---|---|---|
+| KEM key generation, encapsulation, decapsulation | Yes | Yes | Yes | Yes |
+| Seeded KEM key generation | Yes | Yes | Yes | Yes |
+| Seeded KEM encapsulation | Yes | Yes | No | Yes |
+| Stateless signatures and context strings | Yes | Yes | Signatures; no context method documented | Yes |
+| Stateful signatures | Yes, opt-in liboqs build | No | No | No |
+| liboqs random bytes and built-in source selection | Yes | Yes | Yes | Yes |
+| Custom RNG callback | Yes | Yes | No | No |
+| Explicit liboqs thread/process shutdown | Yes | Yes | No documented public API | No |
+| Native-owned clearable secret buffers | No general wrapper type | No general wrapper type | No general wrapper type | Yes |
+| Checked input lengths at the native boundary | Yes in current releases | Public inputs checked in current code | Selected inputs checked | Yes |
+
+Sources: [Python wrapper](https://github.com/open-quantum-safe/liboqs-python/blob/main/README.md), [Go wrapper](https://github.com/open-quantum-safe/liboqs-go/blob/main/oqs/oqs.go), [Java wrapper](https://github.com/open-quantum-safe/liboqs-java/blob/master/README.md), and [liboqs public headers](https://openquantumsafe.org/liboqs/api/doxygen/files.html). This table compares high-level wrapper functionality. liboqs also exports lower-level AES, SHA, CPU, and memory helpers; this package currently uses some of those internally without exposing them as Julia functions.
+
+## Release work remaining
+
+1. Add the stateful-signature API with durable key-state storage, cross-process locking, and explicit behavior for builds where stateful key generation and signing are disabled. A signing key must never be loaded independently in two processes, because that can reuse a one-time signing state. The standard `liboqs_jll` build currently has stateful algorithms disabled.
+2. Decide whether to expose a custom RNG callback. A Julia callback cannot safely be invoked from an arbitrary native thread and liboqs's callback returns no error, so this needs a native-only design or a documented exclusion.
+3. Validate against the final liboqs 0.17.0 release once it exists, update the `liboqs_jll` dependency and shim recipe, and test all enabled algorithm families on the platforms claimed as supported. The current native and Julia suites pass against a minimal 0.17.0-rc1 build.
+4. Publish the shim JLL, test a fresh installation without a compiler, run GitHub CI, and register the Julia package. The local commits have not reached GitHub because this environment has no connected GitHub credentials.
+
+The wrapper intentionally does not call `OQS_destroy()` automatically at Julia process exit. liboqs requires applications to stop using the library across all threads before destroying it; a Julia package cannot establish that condition for other loaded native users. [liboqs lifecycle documentation](https://openquantumsafe.org/liboqs/api/doxygen/common_8h.html) describes those calls.

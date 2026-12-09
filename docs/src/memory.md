@@ -6,4 +6,6 @@
 
 `secretequal(a, b)` compares two open `SecretBytes` values in constant time when their lengths match. It returns `false` immediately for different lengths. Keep both secrets open until comparison is complete. Close can run concurrently with an operation; each object is locked during use so its native storage remains valid for that operation.
 
+`randombytes(n)` returns `n` bytes from liboqs's random generator as an ordinary Julia vector. `randomsecret(n)` returns the same kind of output in a native-owned `SecretBytes` that can be cleared with `close`. `set_random_source!("system")` selects a liboqs built-in source before creating any algorithm handle; unsupported names raise `ArgumentError`. Source selection is frozen after the first handle is created so it cannot race with package cryptographic operations. The default source is liboqs's system source.
+
 Explicit cleanup clears buffers the package owns. It cannot clear user-created copies, guarantee erasure after a crash, or make memory swapping impossible. Persisted secret key protection and protocol design remain the application's responsibility.

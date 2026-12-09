@@ -1,5 +1,17 @@
 using Test, LibOQS
 
+@testset "randomness" begin
+    @test isnothing(set_random_source!("system"))
+    @test_throws ArgumentError set_random_source!("not-a-liboqs-rng")
+    @test isempty(randombytes(0))
+    @test length(randombytes(32)) == 32
+    @test_throws ArgumentError randombytes(-1)
+    secret = randomsecret(32)
+    @test length(secret) == 32
+    close(secret)
+    @test !isopen(secret)
+end
+
 @testset "discovery" begin
     @test !isempty(version())
     @test "ML-KEM-768" in algorithms(:kem)
@@ -15,11 +27,30 @@ end
 
 @testset "KEM" begin
     k = KEM("ML-KEM-768")
+    @test_throws ArgumentError set_random_source!("system")
     m = metadata(k)
     @test m.public_key_bytes > 0
     pk, sk = keypair(k)
     @test length(pk) == m.public_key_bytes
     @test length(sk) == m.secret_key_bytes
+    @test m.supports_seeded_keypair && m.supports_seeded_encapsulation
+    key_seed = SecretBytes(fill(UInt8(0x42), m.keypair_seed_bytes))
+    seeded_pk1, seeded_sk1 = keypair(k; seed=key_seed)
+    seeded_pk2, seeded_sk2 = keypair(k; seed=key_seed)
+    @test seeded_pk1 == seeded_pk2
+    @test secretequal(seeded_sk1, seeded_sk2)
+    @test_throws ArgumentError keypair(k; seed=zeros(UInt8, m.keypair_seed_bytes - 1))
+    enc_seed = SecretBytes(fill(UInt8(0x24), m.encapsulation_seed_bytes))
+    seeded_ct1, seeded_ss1 = encapsulate(k, seeded_pk1; seed=enc_seed)
+    seeded_ct2, seeded_ss2 = encapsulate(k, seeded_pk1; seed=enc_seed)
+    @test seeded_ct1 == seeded_ct2
+    @test secretequal(seeded_ss1, seeded_ss2)
+    @test_throws ArgumentError encapsulate(k, seeded_pk1; seed=zeros(UInt8, m.encapsulation_seed_bytes - 1))
+    seeded_receiver = decapsulate(k, seeded_ct1, seeded_sk1)
+    @test secretequal(seeded_ss1, seeded_receiver)
+    for secret in (key_seed, seeded_sk1, seeded_sk2, enc_seed, seeded_ss1, seeded_ss2, seeded_receiver)
+        close(secret)
+    end
     @test_throws ArgumentError encapsulate(k, pk[1:end-1])
     @test_throws ArgumentError encapsulate(k, [pk; 0x00])
     ct, sender = encapsulate(k, pk)
@@ -141,6 +172,29 @@ end
                 if !metadata(scheme).supports_context
                     @test_throws ArgumentError sign(scheme, msg, sk; context="domain")
                 end
+            finally
+                close(sk)
+            end
+        finally
+            close(scheme)
+        end
+    end
+end
+
+@testset "ML-DSA external-mu when available" begin
+    name = "ML-DSA-65-extmu"
+    if name in algorithms(:signature)
+        scheme = Signature(name)
+        try
+            pk, sk = keypair(scheme)
+            try
+                mu = zeros(UInt8, 64) # API exercise; protocols must compute mu per FIPS 204.
+                signature = sign(scheme, mu, sk)
+                @test verify(scheme, mu, signature, pk)
+                mu[1] = 0x01
+                @test !verify(scheme, mu, signature, pk)
+                @test_throws ArgumentError sign(scheme, UInt8[0x00], sk)
+                @test_throws ArgumentError verify(scheme, UInt8[0x00], signature, pk)
             finally
                 close(sk)
             end

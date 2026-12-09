@@ -30,3 +30,5 @@ verify(scheme, "hello", signature, public_key; context="my-protocol-v1")
 ```
 
 Contexts accept a byte vector or UTF-8 string of at most 255 bytes. A context is passed to liboqs's context-aware signing API; it is not a substitute for a protocol's full domain-separation and message-format design. Passing a context to an algorithm that does not support one raises `ArgumentError`. This package exposes stateless signatures only.
+
+liboqs 0.17 adds `ML-DSA-*-extmu` identifiers. If the linked build enables one, the message argument to `sign` and `verify` must be the 64-byte external representative μ defined by FIPS 204. The checked native boundary rejects any other length. The application is responsible for computing μ correctly; passing an arbitrary 64-byte value only tests the API mechanics and is not a protocol example.

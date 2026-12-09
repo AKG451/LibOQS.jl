@@ -4,9 +4,12 @@ using Libdl
 import Base: close, isopen, length, copy, sign
 
 export KEM, Signature, SecretBytes, OQSError, algorithms, version, metadata,
-       keypair, encapsulate, decapsulate, sign, verify, secretequal
+       keypair, encapsulate, decapsulate, sign, verify, secretequal,
+       randombytes, randomsecret, set_random_source!
 
 const _lib = Ref{Ptr{Cvoid}}(C_NULL)
+const _rng_guard = ReentrantLock()
+const _rng_frozen = Ref(false)
 const _KEM = Cint(1)
 const _SIG = Cint(2)
 _symbol(name::Symbol) = Libdl.dlsym(_lib[], name)
@@ -22,13 +25,52 @@ function __init__()
     isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 2 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 2")
+    abi == 4 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 4; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
         runtime = unsafe_string(ccall(_symbol(:oqsjulia_runtime_version), Cstring, ()))
         error("liboqs header/library version mismatch: shim built with $header, loaded $runtime")
     end
+    _rng_frozen[] = false
+end
+
+"Return `n` bytes from liboqs's cryptographic random generator."
+function randombytes(n::Integer)
+    n >= 0 || throw(ArgumentError("random byte count must be nonnegative"))
+    out = Vector{UInt8}(undef, n)
+    lock(_rng_guard) do
+        _status(ccall(_symbol(:oqsjulia_randombytes), Cint,
+                      (Ptr{UInt8}, Csize_t), out, length(out)), "random byte generation")
+    end
+    out
+end
+
+"Return `n` cryptographically random bytes in native-owned secret memory."
+function randomsecret(n::Integer)
+    secret = SecretBytes(n)
+    try
+        lock(_rng_guard) do
+            _with_secret(secret) do p
+                _status(ccall(_symbol(:oqsjulia_randombytes), Cint,
+                              (Ptr{UInt8}, Csize_t), p, secret.n), "secret random byte generation")
+            end
+        end
+        secret
+    catch
+        close(secret)
+        rethrow()
+    end
+end
+
+"Select a built-in liboqs RNG before creating any algorithm handle."
+function set_random_source!(name::AbstractString)
+    lock(_rng_guard) do
+        _rng_frozen[] && throw(ArgumentError("random source must be selected before creating an algorithm handle"))
+        code = ccall(_symbol(:oqsjulia_rng_switch), Cint, (Cstring,), String(name))
+        code == 0 || throw(ArgumentError("unsupported liboqs random source: $name"))
+    end
+    nothing
 end
 
 "Return the loaded liboqs version."
@@ -79,7 +121,10 @@ function _new(::Type{T}, name::AbstractString, kind::Cint) where T<:AbstractAlgo
         throw(ArgumentError("unknown liboqs algorithm: $s"))
     ccall(_symbol(:oqsjulia_enabled), Cint, (Cint, Cstring), kind, s) != 0 ||
         throw(ArgumentError("liboqs algorithm is disabled in this build: $s"))
-    p = ccall(_symbol(:oqsjulia_new), Ptr{Cvoid}, (Cint, Cstring), kind, s)
+    p = lock(_rng_guard) do
+        _rng_frozen[] = true
+        ccall(_symbol(:oqsjulia_new), Ptr{Cvoid}, (Cint, Cstring), kind, s)
+    end
     p == C_NULL && throw(OQSError("create $s", -3))
     obj = T(p, s, ReentrantLock())
     finalizer(close, obj)
@@ -127,7 +172,9 @@ function metadata(x::KEM)
         flag(f) = Int(ccall(_symbol(:oqsjulia_flag), Cint, (Cint, Ptr{Cvoid}, Cint), _KEM, p, f))
         av = unsafe_string(ccall(_symbol(:oqsjulia_alg_version), Cstring, (Cint, Ptr{Cvoid}), _KEM, p))
         (name=x.name, algorithm_version=av, claimed_nist_level=flag(1), ind_cca=flag(2) != 0,
-         public_key_bytes=size(1), secret_key_bytes=size(2), ciphertext_bytes=size(3), shared_secret_bytes=size(4))
+         public_key_bytes=size(1), secret_key_bytes=size(2), ciphertext_bytes=size(3), shared_secret_bytes=size(4),
+         keypair_seed_bytes=size(5), encapsulation_seed_bytes=size(6),
+         supports_seeded_keypair=flag(3) != 0, supports_seeded_encapsulation=flag(4) != 0)
     end
 end
 function metadata(x::Signature)
@@ -223,6 +270,7 @@ function _status(code::Integer, operation::String)
     code == 0 && return nothing
     code == -2 && throw(ArgumentError("invalid buffer length in $operation"))
     code == -5 && throw(ArgumentError("this signature algorithm does not support a context string"))
+    code == -6 && throw(ArgumentError("this KEM does not support the requested seeded operation"))
     throw(OQSError(operation, code))
 end
 
@@ -239,15 +287,41 @@ function _context_bytes(context)
     bytes
 end
 
-function keypair(k::KEM)
+function _with_seed(f, seed, expected::Int)
+    expected > 0 || throw(ArgumentError("this KEM does not support a seed for this operation"))
+    if seed isa SecretBytes
+        _check(length(seed), expected, "seed")
+        return _with_secret(p -> f(p, seed.n), seed)
+    elseif seed isa AbstractVector{UInt8}
+        _check(length(seed), expected, "seed")
+        temporary = SecretBytes(seed)
+        try
+            return _with_secret(p -> f(p, temporary.n), temporary)
+        finally
+            close(temporary)
+        end
+    end
+    throw(ArgumentError("seed must be SecretBytes or a byte vector"))
+end
+
+"Generate a KEM key pair. `seed` enables deterministic generation where liboqs supports it."
+function keypair(k::KEM; seed=nothing)
     _with_handle(k) do p
         pk = Vector{UInt8}(undef, _size(k, 1))
         sk = SecretBytes(_size(k, 2))
         try
             _with_secret(sk) do q
-                _status(ccall(_symbol(:oqsjulia_kem_keypair), Cint,
-                              (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
-                              p, pk, length(pk), q, sk.n), "KEM keypair")
+                if seed === nothing
+                    _status(ccall(_symbol(:oqsjulia_kem_keypair), Cint,
+                                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                                  p, pk, length(pk), q, sk.n), "KEM keypair")
+                else
+                    _with_seed(seed, _size(k, 5)) do seed_ptr, seed_len
+                        _status(ccall(_symbol(:oqsjulia_kem_keypair_seed), Cint,
+                                      (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                                      p, pk, length(pk), q, sk.n, seed_ptr, seed_len), "seeded KEM keypair")
+                    end
+                end
             end
             (pk, sk)
         catch
@@ -274,7 +348,8 @@ function keypair(s::Signature)
     end
 end
 
-function encapsulate(k::KEM, public_key::AbstractVector{UInt8})
+"Encapsulate to a public key. `seed` enables deterministic encapsulation where supported."
+function encapsulate(k::KEM, public_key::AbstractVector{UInt8}; seed=nothing)
     _with_handle(k) do p
         _check(length(public_key), _size(k, 1), "public key")
         pk = Vector{UInt8}(public_key)
@@ -282,9 +357,17 @@ function encapsulate(k::KEM, public_key::AbstractVector{UInt8})
         ss = SecretBytes(_size(k, 4))
         try
             _with_secret(ss) do q
-                _status(ccall(_symbol(:oqsjulia_kem_encaps), Cint,
-                              (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
-                              p, ct, length(ct), q, ss.n, pk, length(pk)), "KEM encapsulation")
+                if seed === nothing
+                    _status(ccall(_symbol(:oqsjulia_kem_encaps), Cint,
+                                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                                  p, ct, length(ct), q, ss.n, pk, length(pk)), "KEM encapsulation")
+                else
+                    _with_seed(seed, _size(k, 6)) do seed_ptr, seed_len
+                        _status(ccall(_symbol(:oqsjulia_kem_encaps_seed), Cint,
+                                      (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                                      p, ct, length(ct), q, ss.n, pk, length(pk), seed_ptr, seed_len), "seeded KEM encapsulation")
+                    end
+                end
             end
             (ct, ss)
         catch

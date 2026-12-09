@@ -3,9 +3,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* ABI 2. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
- * -3 liboqs failure, -4 signature mismatch, -5 unsupported context. */
+/* ABI 4. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
+ * -3 liboqs failure, -4 signature mismatch, -5 unsupported context,
+ * -6 unsupported seeded KEM operation. */
 int oqsjulia_abi(void);
+int oqsjulia_randombytes(uint8_t *out, size_t len);
+int oqsjulia_rng_switch(const char *name);
 const char *oqsjulia_header_version(void);
 const char *oqsjulia_runtime_version(void);
 int oqsjulia_init(void);
@@ -21,7 +24,9 @@ void *oqsjulia_secret_new(size_t len);
 void oqsjulia_secret_free(void *ptr, size_t len);
 int oqsjulia_secret_equal(const void *a, const void *b, size_t len);
 int oqsjulia_kem_keypair(const void *handle, uint8_t *pk, size_t pklen, uint8_t *sk, size_t sklen);
+int oqsjulia_kem_keypair_seed(const void *handle, uint8_t *pk, size_t pklen, uint8_t *sk, size_t sklen, const uint8_t *seed, size_t seedlen);
 int oqsjulia_kem_encaps(const void *handle, uint8_t *ct, size_t ctlen, uint8_t *ss, size_t sslen, const uint8_t *pk, size_t pklen);
+int oqsjulia_kem_encaps_seed(const void *handle, uint8_t *ct, size_t ctlen, uint8_t *ss, size_t sslen, const uint8_t *pk, size_t pklen, const uint8_t *seed, size_t seedlen);
 int oqsjulia_kem_decaps(const void *handle, uint8_t *ss, size_t sslen, const uint8_t *ct, size_t ctlen, const uint8_t *sk, size_t sklen);
 int oqsjulia_sig_keypair(const void *handle, uint8_t *pk, size_t pklen, uint8_t *sk, size_t sklen);
 int oqsjulia_sig_sign(const void *handle, uint8_t *signature, size_t capacity, size_t *actual, const uint8_t *msg, size_t msglen, const uint8_t *sk, size_t sklen);

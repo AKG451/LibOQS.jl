@@ -9,8 +9,13 @@
 #include <string.h>
 
 int main(void) {
-    assert(oqsjulia_abi() == 2);
+    assert(oqsjulia_abi() == 4);
     assert(oqsjulia_init() == 0);
+    uint8_t randomness[32];
+    assert(oqsjulia_rng_switch("system") == 0);
+    assert(oqsjulia_randombytes(randomness, sizeof(randomness)) == 0);
+    assert(oqsjulia_randombytes(NULL, 1) == -2);
+    assert(oqsjulia_rng_switch("invalid") == -3);
     assert(strcmp(oqsjulia_header_version(), oqsjulia_runtime_version()) == 0);
     assert(oqsjulia_count(1) > 0 && oqsjulia_count(2) > 0);
     assert(oqsjulia_identifier(1, (size_t) oqsjulia_count(1)) == NULL);
@@ -27,9 +32,25 @@ int main(void) {
     assert(oqsjulia_kem_keypair(k, pk, pn - 1, sk, sn) == -2);
     assert(oqsjulia_kem_keypair(k, pk, pn + 1, sk, sn) == -2);
     assert(oqsjulia_kem_keypair(k, pk, pn, sk, sn) == 0);
+    size_t keyseed_len = oqsjulia_size(1, k, 5);
+    if (oqsjulia_flag(1, k, 3)) {
+        uint8_t *seed = calloc(keyseed_len, 1);
+        assert(seed && keyseed_len > 0);
+        assert(oqsjulia_kem_keypair_seed(k, pk, pn, sk, sn, seed, keyseed_len - 1) == -2);
+        assert(oqsjulia_kem_keypair_seed(k, pk, pn, sk, sn, seed, keyseed_len) == 0);
+        free(seed);
+    }
     assert(oqsjulia_kem_encaps(k, ct, cn, ss1, xn, pk, pn - 1) == -2);
     assert(oqsjulia_kem_encaps(k, ct, cn, ss1, xn, pk, pn + 1) == -2);
     assert(oqsjulia_kem_encaps(k, ct, cn, ss1, xn, pk, pn) == 0);
+    size_t encseed_len = oqsjulia_size(1, k, 6);
+    if (oqsjulia_flag(1, k, 4)) {
+        uint8_t *seed = calloc(encseed_len, 1);
+        assert(seed && encseed_len > 0);
+        assert(oqsjulia_kem_encaps_seed(k, ct, cn, ss1, xn, pk, pn, seed, encseed_len - 1) == -2);
+        assert(oqsjulia_kem_encaps_seed(k, ct, cn, ss1, xn, pk, pn, seed, encseed_len) == 0);
+        free(seed);
+    }
     assert(oqsjulia_kem_decaps(k, ss2, xn, ct, cn - 1, sk, sn) == -2);
     assert(oqsjulia_kem_decaps(k, ss2, xn, ct, cn + 1, sk, sn) == -2);
     assert(oqsjulia_kem_decaps(k, ss2, xn, ct, cn, sk, sn) == 0);
@@ -65,6 +86,17 @@ int main(void) {
     signature[0] ^= 1;
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, actual, pk, pn) == -4);
     oqsjulia_secret_free(sk, sn); free(pk); free(signature); oqsjulia_free(2, s);
+    if (oqsjulia_enabled(2, "ML-DSA-65-extmu")) {
+        s = oqsjulia_new(2, "ML-DSA-65-extmu");
+        assert(s != NULL);
+        pn = oqsjulia_size(2, s, 1); sn = oqsjulia_size(2, s, 2);
+        maxsig = oqsjulia_size(2, s, 3);
+        pk = malloc(pn); sk = oqsjulia_secret_new(sn); signature = malloc(maxsig);
+        assert(pk && sk && signature);
+        assert(oqsjulia_sig_sign(s, signature, maxsig, &actual, msg, sizeof(msg), sk, sn) == -2);
+        assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, maxsig, pk, pn) == -2);
+        oqsjulia_secret_free(sk, sn); free(pk); free(signature); oqsjulia_free(2, s);
+    }
     puts("native shim tests passed");
     return 0;
 }

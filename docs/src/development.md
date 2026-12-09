@@ -1,6 +1,6 @@
 # Development
 
-The C shim in `native/oqsjulia.c` is the only code that reads liboqs structs. Every cryptographic call accepts explicit lengths and rejects invalid buffers before calling liboqs. Status codes are 0 for success, -1 for invalid handle, -2 for invalid length or buffer, -3 for native failure, -4 for signature mismatch, and -5 for unsupported signature context. The shim reports ABI 2 and checks the compile-time liboqs version against the linked runtime version at initialization.
+The C shim in `native/oqsjulia.c` is the only code that reads liboqs structs. Every cryptographic call accepts explicit lengths and rejects invalid buffers before calling liboqs. Status codes are 0 for success, -1 for invalid handle, -2 for invalid length or buffer, -3 for native failure, -4 for signature mismatch, -5 for unsupported signature context, and -6 for an unsupported seeded KEM operation. The shim reports ABI 4 and checks the compile-time liboqs version against the linked runtime version at initialization.
 
 Build against the registered `liboqs_jll` binary:
 
@@ -9,6 +9,8 @@ julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build(); Pkg.test()'
 ```
 
 For a separate liboqs build, run `bash scripts/build-local.sh /path/to/liboqs/build`. `ctest --test-dir build --output-on-failure` runs that C boundary test alone; `ctest --test-dir build/jll-shim --output-on-failure` tests the JLL-linked shim. The Julia test suite covers discovery, round trips, malformed input, metadata, contexts, and ownership. CI is configured to exercise the registered JLL and minimal and default liboqs 0.16.0 builds on Linux, plus the JLL build on macOS. The macOS job has not run yet.
+
+A separate minimal liboqs 0.17.0-rc1 build has passed the native and Julia suites, including the new external-μ signature variant. This is compatibility testing against a pre-release; the default package dependency remains liboqs 0.16.0.
 
 `packaging/build_tarballs.jl` is a local BinaryBuilder recipe for a separate `liboqsjulia_jll` artifact that depends on `liboqs_jll`. A Linux x86_64 build has passed BinaryBuilder's binary and dependency audit, and the packaged library has passed the Julia test suite when loaded with the matching `liboqs_jll` library path. The recipe is not yet published as a JLL; ordinary installation still builds the shim locally. To reproduce its local build, install BinaryBuilder in a separate Julia environment and run `julia --project=/path/to/binarybuilder-env packaging/build_tarballs.jl x86_64-linux-gnu`. The output goes to `products/`.
 

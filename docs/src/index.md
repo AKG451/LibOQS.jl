@@ -8,6 +8,7 @@ The current installation path uses the registered `liboqs_jll` binary and compil
 - [Signatures](signatures.md): sign and verify messages.
 - [Algorithms](algorithms.md): discover enabled names and inspect sizes.
 - [Memory and ownership](memory.md): handle lifetimes and secret buffers.
+- [API coverage](coverage.md): comparison with other wrappers and release gaps.
 - [Development](development.md): native build and tests.
 
 Liboqs algorithms and their serialization formats can change across releases. Store the algorithm identifier and liboqs version alongside any persisted key or ciphertext, and verify interoperability with the exact liboqs builds in use.
