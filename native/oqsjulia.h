@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* ABI 6. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
+/* ABI 7. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
  * -3 liboqs failure, -4 signature mismatch, -5 unsupported context,
  * -6 unsupported seeded KEM operation. */
 int oqsjulia_abi(void);
@@ -35,4 +35,8 @@ int oqsjulia_sig_verify(const void *handle, const uint8_t *msg, size_t msglen, c
 int oqsjulia_sig_sign_ctx(const void *handle, uint8_t *signature, size_t capacity, size_t *actual, const uint8_t *msg, size_t msglen, const uint8_t *ctx, size_t ctxlen, const uint8_t *sk, size_t sklen);
 int oqsjulia_sig_verify_ctx(const void *handle, const uint8_t *msg, size_t msglen, const uint8_t *signature, size_t siglen, const uint8_t *ctx, size_t ctxlen, const uint8_t *pk, size_t pklen);
 int oqsjulia_stfl_verify(const void *handle, const uint8_t *msg, size_t msglen, const uint8_t *signature, size_t siglen, const uint8_t *pk, size_t pklen);
+int oqsjulia_stfl_keypair(const void *handle, uint8_t *pk, size_t pklen, uint8_t **state, size_t *statelen);
+int oqsjulia_stfl_sign(const void *handle, uint8_t *signature, size_t capacity, size_t *actual, const uint8_t *msg, size_t msglen, const uint8_t *state, size_t statelen, uint8_t **next_state, size_t *next_len);
+int oqsjulia_stfl_sigs_remaining(const void *handle, const uint8_t *state, size_t statelen, unsigned long long *remaining);
+int oqsjulia_stfl_sigs_total(const void *handle, const uint8_t *state, size_t statelen, unsigned long long *total);
 #endif

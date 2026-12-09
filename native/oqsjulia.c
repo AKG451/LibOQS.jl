@@ -3,7 +3,9 @@
 #include <oqs/oqsconfig.h>
 #include <string.h>
 
-int oqsjulia_abi(void) { return 6; }
+#define OQSJULIA_MAX_STATE_BYTES (64u * 1024u * 1024u)
+
+int oqsjulia_abi(void) { return 7; }
 int oqsjulia_memcleanse(uint8_t *bytes, size_t len) {
     if (!bytes && len) return -2;
     if (len) OQS_MEM_cleanse(bytes, len);
@@ -245,4 +247,101 @@ int oqsjulia_stfl_verify(const void *handle, const uint8_t *msg, size_t msglen, 
     OQS_STATUS result = OQS_SIG_STFL_verify(s, msg ? msg : &empty_message, msglen, padded, siglen, pk);
     OQS_MEM_insecure_free(padded);
     return result == OQS_SUCCESS ? 0 : -4;
+}
+
+int oqsjulia_stfl_keypair(const void *handle, uint8_t *pk, size_t pklen, uint8_t **state, size_t *statelen) {
+    if (!handle) return -1;
+    const OQS_SIG_STFL *s = handle;
+    if (!OQS_SIG_STFL_keygen_and_sign_supported()) return -3;
+    if (!exact(pk, pklen, s->length_public_key) || !state || !statelen) return -2;
+    *state = NULL;
+    *statelen = 0;
+    OQS_SIG_STFL_SECRET_KEY *key = OQS_SIG_STFL_SECRET_KEY_new(s->method_name);
+    if (!key) return -3;
+    OQS_STATUS status = OQS_SIG_STFL_keypair(s, pk, key);
+    if (status == OQS_SUCCESS) status = OQS_SIG_STFL_SECRET_KEY_serialize(state, statelen, key);
+    OQS_SIG_STFL_SECRET_KEY_free(key);
+    if (status != OQS_SUCCESS || !*state || !*statelen || *statelen > OQSJULIA_MAX_STATE_BYTES) {
+        if (*state) OQS_MEM_secure_free(*state, *statelen);
+        *state = NULL;
+        *statelen = 0;
+        OQS_MEM_cleanse(pk, pklen);
+        return -3;
+    }
+    return 0;
+}
+
+struct state_capture {
+    uint8_t *bytes;
+    size_t length;
+    size_t maximum;
+};
+static OQS_STATUS capture_state(uint8_t *bytes, size_t length, void *context) {
+    struct state_capture *capture = context;
+    if (!capture || capture->bytes || !bytes || !length || length > capture->maximum) return OQS_ERROR;
+    capture->bytes = OQS_MEM_malloc(length);
+    if (!capture->bytes) return OQS_ERROR;
+    memcpy(capture->bytes, bytes, length);
+    capture->length = length;
+    return OQS_SUCCESS;
+}
+
+int oqsjulia_stfl_sign(const void *handle, uint8_t *signature, size_t capacity, size_t *actual,
+                       const uint8_t *msg, size_t msglen, const uint8_t *state, size_t statelen,
+                       uint8_t **next_state, size_t *next_len) {
+    if (!handle) return -1;
+    const OQS_SIG_STFL *s = handle;
+    if (!OQS_SIG_STFL_keygen_and_sign_supported()) return -3;
+    if (!exact(signature, capacity, s->length_signature) || !actual || (!msg && msglen) ||
+        !state || !statelen || statelen > OQSJULIA_MAX_STATE_BYTES || !next_state || !next_len) return -2;
+    *actual = 0;
+    *next_state = NULL;
+    *next_len = 0;
+    OQS_SIG_STFL_SECRET_KEY *key = OQS_SIG_STFL_SECRET_KEY_new(s->method_name);
+    if (!key) return -3;
+    OQS_STATUS status = OQS_SIG_STFL_SECRET_KEY_deserialize(key, state, statelen, NULL);
+    struct state_capture capture = {NULL, 0, OQSJULIA_MAX_STATE_BYTES};
+    if (status == OQS_SUCCESS) {
+        OQS_SIG_STFL_SECRET_KEY_SET_store_cb(key, capture_state, &capture);
+        const uint8_t empty_message = 0;
+        status = OQS_SIG_STFL_sign(s, signature, actual, msg ? msg : &empty_message, msglen, key);
+    }
+    OQS_SIG_STFL_SECRET_KEY_free(key);
+    if (status != OQS_SUCCESS || !capture.bytes || !capture.length || *actual > capacity) {
+        if (capture.bytes) OQS_MEM_secure_free(capture.bytes, capture.length);
+        OQS_MEM_cleanse(signature, capacity);
+        *actual = 0;
+        return -3;
+    }
+    *next_state = capture.bytes;
+    *next_len = capture.length;
+    return 0;
+}
+
+int oqsjulia_stfl_sigs_remaining(const void *handle, const uint8_t *state, size_t statelen,
+                                 unsigned long long *remaining) {
+    if (!handle) return -1;
+    const OQS_SIG_STFL *s = handle;
+    if (!OQS_SIG_STFL_keygen_and_sign_supported()) return -3;
+    if (!state || !statelen || statelen > OQSJULIA_MAX_STATE_BYTES || !remaining) return -2;
+    OQS_SIG_STFL_SECRET_KEY *key = OQS_SIG_STFL_SECRET_KEY_new(s->method_name);
+    if (!key) return -3;
+    OQS_STATUS status = OQS_SIG_STFL_SECRET_KEY_deserialize(key, state, statelen, NULL);
+    if (status == OQS_SUCCESS) status = OQS_SIG_STFL_sigs_remaining(s, remaining, key);
+    OQS_SIG_STFL_SECRET_KEY_free(key);
+    return status == OQS_SUCCESS ? 0 : -3;
+}
+
+int oqsjulia_stfl_sigs_total(const void *handle, const uint8_t *state, size_t statelen,
+                             unsigned long long *total) {
+    if (!handle) return -1;
+    const OQS_SIG_STFL *s = handle;
+    if (!OQS_SIG_STFL_keygen_and_sign_supported()) return -3;
+    if (!state || !statelen || statelen > OQSJULIA_MAX_STATE_BYTES || !total) return -2;
+    OQS_SIG_STFL_SECRET_KEY *key = OQS_SIG_STFL_SECRET_KEY_new(s->method_name);
+    if (!key) return -3;
+    OQS_STATUS status = OQS_SIG_STFL_SECRET_KEY_deserialize(key, state, statelen, NULL);
+    if (status == OQS_SUCCESS) status = OQS_SIG_STFL_sigs_total(s, total, key);
+    OQS_SIG_STFL_SECRET_KEY_free(key);
+    return status == OQS_SUCCESS ? 0 : -3;
 }

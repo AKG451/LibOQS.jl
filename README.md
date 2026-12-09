@@ -1,6 +1,6 @@
 # liboqs-julia
 
-Julia bindings for the [Open Quantum Safe liboqs](https://github.com/open-quantum-safe/liboqs) KEM and stateless signature APIs. This project is called **liboqs-julia**. Julia package and module identifiers cannot contain a hyphen, so the import remains `using LibOQS`. This package is for research and prototyping. A KEM establishes a shared secret; it does not encrypt application messages.
+Julia bindings for the [Open Quantum Safe liboqs](https://github.com/open-quantum-safe/liboqs) KEM, stateless signature, and opt-in stateful signature APIs. This project is called **liboqs-julia**. Julia package and module identifiers cannot contain a hyphen, so the import remains `using LibOQS`. This package is for research and prototyping. A KEM establishes a shared secret; it does not encrypt application messages.
 
 The package uses the registered `liboqs_jll` binary for liboqs 0.16.0 and builds a small checked C shim locally. It has been tested on Linux with Julia 1.10 and 1.13. A full local sweep also passed all 31 enabled KEMs and 293 stateless signatures in a default liboqs 0.17.0-rc1 build. A prebuilt shim and registry release are still future distribution work.
 
@@ -56,6 +56,6 @@ Secret keys and shared secrets live in native allocated `SecretBytes` and are cl
 
 ## Scope and limits
 
-Stateful signature discovery and verification are available when enabled by the linked liboqs build; stateful key generation and signing, and custom RNG callbacks, are not exposed yet. Algorithm availability, sizes, versions, and wire formats depend on the liboqs build and release. Verify compatibility before persisting or exchanging keys. Neither this package nor liboqs supplies a complete secure protocol. See [stateful-signature notes](docs/src/stateful.md), [liboqs limitations](https://github.com/open-quantum-safe/liboqs#limitations-and-security), and [liboqs licensing](https://github.com/open-quantum-safe/liboqs/blob/main/LICENSE.txt).
+Stateful signature discovery and verification are available when enabled by the linked liboqs build. Experimental key generation and signing require a liboqs build with that feature enabled and a caller-managed `StatefulKeyStore` that durably saves every advanced key state under an exclusive transaction. Custom RNG callbacks are not exposed yet. Algorithm availability, sizes, versions, and wire formats depend on the liboqs build and release. Verify compatibility before persisting or exchanging keys. Neither this package nor liboqs supplies a complete secure protocol. See [stateful-signature notes](docs/src/stateful.md), [liboqs limitations](https://github.com/open-quantum-safe/liboqs#limitations-and-security), and [liboqs licensing](https://github.com/open-quantum-safe/liboqs/blob/main/LICENSE.txt).
 
 See the [user guide](docs/src/index.md) for detailed usage and the [development notes](docs/src/development.md) for the native ABI and test commands.

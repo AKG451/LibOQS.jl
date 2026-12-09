@@ -5,7 +5,8 @@ import Base: close, isopen, length, copy, sign
 
 export KEM, Signature, StatefulSignature, SecretBytes, OQSError, algorithms, version, metadata,
        keypair, encapsulate, decapsulate, sign, verify, secretequal,
-       randombytes, randomsecret, set_random_source!, memcleanse!
+       randombytes, randomsecret, set_random_source!, memcleanse!,
+       StatefulKeyStore, create_stateful_key!, remaining_signatures, total_signatures
 
 const _lib = Ref{Ptr{Cvoid}}(C_NULL)
 const _rng_guard = ReentrantLock()
@@ -26,7 +27,7 @@ function __init__()
     isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 6 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 6; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
+    abi == 7 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 7; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
@@ -245,6 +246,12 @@ function SecretBytes(bytes::AbstractVector{UInt8})
         close(secret)
         rethrow()
     end
+end
+function _adopt_secret(ptr::Ptr{UInt8}, n::Integer)
+    ptr != C_NULL && n > 0 || throw(OQSError("adopt native secret", -3))
+    secret = SecretBytes(ptr, Int(n), ReentrantLock())
+    finalizer(close, secret)
+    secret
 end
 function close(s::SecretBytes)
     lock(s.guard) do
@@ -494,5 +501,127 @@ function verify(s::StatefulSignature, message::AbstractVector{UInt8}, signature:
 end
 verify(s::StatefulSignature, message::AbstractString, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}) =
     verify(s, Vector{UInt8}(codeunits(message)), signature, public_key)
+
+"A caller-managed durable stateful-key backend. `transaction(f)` must hold an exclusive lock while `f` runs."
+struct StatefulKeyStore{T,L,S}
+    transaction::T
+    load::L
+    save::S
+end
+StatefulKeyStore(; transaction, load, save) = StatefulKeyStore(transaction, load, save)
+
+function _require_stateful_signing(s::StatefulSignature, p)
+    ccall(_symbol(:oqsjulia_flag), Cint, (Cint, Ptr{Cvoid}, Cint), _STFL, p, 3) == 1 ||
+        throw(ArgumentError("stateful key generation and signing are disabled in this liboqs build"))
+end
+
+"Generate a stateful key and save its initial state durably before returning the public key."
+function create_stateful_key!(s::StatefulSignature, store::StatefulKeyStore)
+    _with_handle(s) do p
+        _require_stateful_signing(s, p)
+        store.transaction() do
+            pk = Vector{UInt8}(undef, _size(s, 1))
+            state_ptr = Ref{Ptr{UInt8}}(C_NULL)
+            state_len = Ref{Csize_t}(0)
+            _status(ccall(_symbol(:oqsjulia_stfl_keypair), Cint,
+                          (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Ptr{UInt8}}, Ref{Csize_t}),
+                          p, pk, length(pk), state_ptr, state_len), "stateful key generation")
+            state = _adopt_secret(state_ptr[], state_len[])
+            try
+                store.save(state)
+            finally
+                close(state)
+            end
+            pk
+        end
+    end
+end
+
+function _loaded_state(store::StatefulKeyStore)
+    state = store.load()
+    state isa SecretBytes || throw(ArgumentError("stateful key store load must return a fresh SecretBytes"))
+    state
+end
+
+"Sign using fresh stored state and persist the advanced state before returning the signature."
+function sign(s::StatefulSignature, message::AbstractVector{UInt8}, store::StatefulKeyStore)
+    _with_handle(s) do p
+        _require_stateful_signing(s, p)
+        store.transaction() do
+            state = _loaded_state(store)
+            try
+                msg = Vector{UInt8}(message)
+                sig = Vector{UInt8}(undef, _size(s, 3))
+                actual = Ref{Csize_t}(0)
+                next_ptr = Ref{Ptr{UInt8}}(C_NULL)
+                next_len = Ref{Csize_t}(0)
+                _with_secret(state) do q
+                    _status(ccall(_symbol(:oqsjulia_stfl_sign), Cint,
+                                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Csize_t}, Ptr{UInt8}, Csize_t,
+                                   Ptr{UInt8}, Csize_t, Ref{Ptr{UInt8}}, Ref{Csize_t}),
+                                  p, sig, length(sig), actual, msg, length(msg), q, state.n,
+                                  next_ptr, next_len), "stateful signing")
+                end
+                advanced = _adopt_secret(next_ptr[], next_len[])
+                try
+                    store.save(advanced)
+                catch
+                    memcleanse!(sig)
+                    rethrow()
+                finally
+                    close(advanced)
+                end
+                resize!(sig, Int(actual[]))
+                sig
+            finally
+                close(state)
+            end
+        end
+    end
+end
+sign(s::StatefulSignature, message::AbstractString, store::StatefulKeyStore) =
+    sign(s, Vector{UInt8}(codeunits(message)), store)
+
+"Return the number of signatures left in the stored stateful key."
+function remaining_signatures(s::StatefulSignature, store::StatefulKeyStore)
+    _with_handle(s) do p
+        _require_stateful_signing(s, p)
+        store.transaction() do
+            state = _loaded_state(store)
+            try
+                remaining = Ref{Culonglong}(0)
+                _with_secret(state) do q
+                    _status(ccall(_symbol(:oqsjulia_stfl_sigs_remaining), Cint,
+                                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Culonglong}),
+                                  p, q, state.n, remaining), "remaining stateful signatures")
+                end
+                UInt64(remaining[])
+            finally
+                close(state)
+            end
+        end
+    end
+end
+
+"Return the total signing capacity of the stored stateful key."
+function total_signatures(s::StatefulSignature, store::StatefulKeyStore)
+    _with_handle(s) do p
+        _require_stateful_signing(s, p)
+        store.transaction() do
+            state = _loaded_state(store)
+            try
+                total = Ref{Culonglong}(0)
+                _with_secret(state) do q
+                    _status(ccall(_symbol(:oqsjulia_stfl_sigs_total), Cint,
+                                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Culonglong}),
+                                  p, q, state.n, total), "total stateful signatures")
+                end
+                UInt64(total[])
+            finally
+                close(state)
+            end
+        end
+    end
+end
 
 end # module

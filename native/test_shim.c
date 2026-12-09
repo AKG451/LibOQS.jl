@@ -36,7 +36,7 @@ static void save_blob(const char *directory, const char *name, const uint8_t *by
 }
 
 int main(int argc, char **argv) {
-    assert(oqsjulia_abi() == 6);
+    assert(oqsjulia_abi() == 7);
     assert(oqsjulia_count(3) > 0);
     assert(oqsjulia_identifier(3, (size_t) oqsjulia_count(3)) == NULL);
     uint8_t sensitive[] = {0x01, 0x02, 0x03};
@@ -155,6 +155,23 @@ int main(int argc, char **argv) {
             save_blob(argv[1], "signature.bin", signature, actual);
             save_blob(argv[1], "message.bin", msg, sizeof(msg));
         }
+        uint8_t *initial_state = NULL, *advanced_state = NULL;
+        size_t initial_len = 0, advanced_len = 0;
+        unsigned long long before = 0, after = 0;
+        assert(oqsjulia_stfl_keypair(stateful, pk, pn - 1, &initial_state, &initial_len) == -2);
+        assert(oqsjulia_stfl_keypair(stateful, pk, pn, &initial_state, &initial_len) == 0);
+        assert(initial_state != NULL && initial_len > 0);
+        assert(oqsjulia_stfl_sigs_remaining(stateful, initial_state, initial_len, &before) == 0);
+        assert(oqsjulia_stfl_sign(stateful, signature, maxsig - 1, &actual, msg, sizeof(msg),
+                                  initial_state, initial_len, &advanced_state, &advanced_len) == -2);
+        assert(oqsjulia_stfl_sign(stateful, signature, maxsig, &actual, msg, sizeof(msg),
+                                  initial_state, initial_len, &advanced_state, &advanced_len) == 0);
+        assert(advanced_state != NULL && advanced_len > 0);
+        assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg), signature, actual, pk, pn) == 0);
+        assert(oqsjulia_stfl_sigs_remaining(stateful, advanced_state, advanced_len, &after) == 0);
+        assert(before > 0 && after + 1 == before);
+        OQS_MEM_secure_free(initial_state, initial_len);
+        OQS_MEM_secure_free(advanced_state, advanced_len);
         OQS_MEM_secure_free(persisted.bytes, persisted.length);
         OQS_SIG_STFL_SECRET_KEY_free(stateful_sk);
         free(pk); free(signature); oqsjulia_free(3, stateful);

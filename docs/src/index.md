@@ -6,7 +6,7 @@ The current installation path uses the registered `liboqs_jll` binary and compil
 
 - [KEMs](kem.md): establish a shared secret.
 - [Signatures](signatures.md): sign and verify messages.
-- [Stateful signatures](stateful.md): opt-in discovery and verification.
+- [Stateful signatures](stateful.md): opt-in verification, key generation, and signing with durable storage.
 - [Algorithms](algorithms.md): discover enabled names and inspect sizes.
 - [Memory and ownership](memory.md): handle lifetimes and secret buffers.
 - [API coverage](coverage.md): comparison with other wrappers and release gaps.

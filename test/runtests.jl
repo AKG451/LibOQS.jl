@@ -41,6 +41,37 @@ end
             @test m.public_key_bytes > 0
             @test m.maximum_signature_bytes > 0
             @test_throws ArgumentError verify(s, UInt8[], UInt8[], UInt8[])
+            if m.supports_keygen_and_sign
+                saved = Ref{Union{Nothing,Vector{UInt8}}}(nothing)
+                guard = ReentrantLock()
+                store = StatefulKeyStore(
+                    transaction=f -> lock(f, guard),
+                    load=() -> SecretBytes(something(saved[])),
+                    save=state -> begin
+                        previous = saved[]
+                        saved[] = copy(state)
+                        previous === nothing || memcleanse!(previous)
+                    end,
+                )
+                try
+                    public_key = create_stateful_key!(s, store)
+                    before = remaining_signatures(s, store)
+                    @test total_signatures(s, store) >= before > 1
+                    signature = sign(s, "stateful test", store)
+                    @test verify(s, "stateful test", signature, public_key)
+                    @test !verify(s, "different", signature, public_key)
+                    @test remaining_signatures(s, store) == before - 1
+                    second_signature = sign(s, "stateful second", store)
+                    @test verify(s, "stateful second", second_signature, public_key)
+                    @test signature != second_signature
+                    @test remaining_signatures(s, store) == before - 2
+                finally
+                    saved[] === nothing || memcleanse!(saved[])
+                end
+            else
+                placeholder = StatefulKeyStore(transaction=identity, load=() -> error("unused"), save=_ -> error("unused"))
+                @test_throws ArgumentError create_stateful_key!(s, placeholder)
+            end
         finally
             close(s)
         end

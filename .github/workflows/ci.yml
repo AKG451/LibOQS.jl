@@ -47,6 +47,9 @@ jobs:
             oqs-build: prerelease-stateful
             oqs-version: '0.17.0-rc1'
           - julia-version: '1.13'
+            oqs-build: prerelease-stateful-lms
+            oqs-version: '0.17.0-rc1'
+          - julia-version: '1.13'
             oqs-build: prerelease-default
             oqs-version: '0.17.0-rc1'
     env:
@@ -62,6 +65,8 @@ jobs:
           git clone --branch '${{ matrix.oqs-version || '0.16.0' }}' --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
           if [ '${{ matrix.oqs-build }}' = prerelease-stateful ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65;SIG_STFL_xmss_sha256_h10' -DOQS_ENABLE_SIG_STFL_XMSS=ON -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON
+          elif [ '${{ matrix.oqs-build }}' = prerelease-stateful-lms ]; then
+            cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65;SIG_STFL_lms_sha256_h5_w8' -DOQS_ENABLE_SIG_STFL_LMS=ON -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON
           elif [ '${{ matrix.oqs-build }}' = prerelease-default ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF
           elif [ '${{ matrix.oqs-build }}' = minimal ]; then
@@ -87,6 +92,18 @@ jobs:
           mkdir -p build/stfl-vector
           build/test_shim build/stfl-vector
           julia --project=. test/stateful_vector.jl build/stfl-vector
+      - name: Sanitize stateful native boundary
+        if: matrix.oqs-build == 'prerelease-stateful'
+        run: |
+          cmake -S . -B build/sanitized-stfl \
+            -DOQS_INCLUDE_DIR=/tmp/liboqs/build/include \
+            -DOQS_LIBRARY=/tmp/liboqs/build/lib/liboqs.a \
+            -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' \
+            -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined' \
+            -DCMAKE_SHARED_LINKER_FLAGS='-fsanitize=address,undefined'
+          cmake --build build/sanitized-stfl --parallel 2
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
+            ctest --test-dir build/sanitized-stfl --output-on-failure
       - name: Sanitized native boundary test
         if: matrix.oqs-build == 'minimal' && matrix.julia-version == '1.13'
         run: |
