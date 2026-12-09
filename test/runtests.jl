@@ -43,11 +43,13 @@ end
             @test_throws ArgumentError verify(s, UInt8[], UInt8[], UInt8[])
             if m.supports_keygen_and_sign
                 saved = Ref{Union{Nothing,Vector{UInt8}}}(nothing)
+                allow_save = Ref(true)
                 guard = ReentrantLock()
                 store = StatefulKeyStore(
                     transaction=f -> lock(f, guard),
                     load=() -> SecretBytes(something(saved[])),
                     save=state -> begin
+                        allow_save[] || error("test store rejected advanced state")
                         previous = saved[]
                         saved[] = copy(state)
                         previous === nothing || memcleanse!(previous)
@@ -64,6 +66,9 @@ end
                     second_signature = sign(s, "stateful second", store)
                     @test verify(s, "stateful second", second_signature, public_key)
                     @test signature != second_signature
+                    @test remaining_signatures(s, store) == before - 2
+                    allow_save[] = false
+                    @test_throws ErrorException sign(s, "rejected state", store)
                     @test remaining_signatures(s, store) == before - 2
                 finally
                     saved[] === nothing || memcleanse!(saved[])
