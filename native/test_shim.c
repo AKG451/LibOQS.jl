@@ -1,4 +1,7 @@
 #include "oqsjulia.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6,7 +9,7 @@
 #include <string.h>
 
 int main(void) {
-    assert(oqsjulia_abi() == 1);
+    assert(oqsjulia_abi() == 2);
     assert(oqsjulia_init() == 0);
     assert(strcmp(oqsjulia_header_version(), oqsjulia_runtime_version()) == 0);
     assert(oqsjulia_count(1) > 0 && oqsjulia_count(2) > 0);
@@ -48,6 +51,14 @@ int main(void) {
     assert(oqsjulia_sig_sign(s, signature, maxsig, &actual, msg, sizeof(msg), sk, sn) == 0);
     assert(actual > 0 && actual <= maxsig);
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, actual, pk, pn) == 0);
+    assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, 0, pk, pn) == -4);
+    assert(oqsjulia_flag(2, s, 4) == 1);
+    const uint8_t ctx[] = {'a'};
+    const uint8_t other_ctx[] = {'b'};
+    assert(oqsjulia_sig_sign_ctx(s, signature, maxsig, &actual, msg, sizeof(msg), ctx, sizeof(ctx), sk, sn) == 0);
+    assert(oqsjulia_sig_verify_ctx(s, msg, sizeof(msg), signature, actual, ctx, sizeof(ctx), pk, pn) == 0);
+    assert(oqsjulia_sig_verify_ctx(s, msg, sizeof(msg), signature, actual, other_ctx, sizeof(other_ctx), pk, pn) == -4);
+    assert(oqsjulia_sig_sign_ctx(s, signature, maxsig, &actual, msg, sizeof(msg), ctx, 256, sk, sn) == -2);
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg) - 1, signature, actual, pk, pn) == -4);
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, actual, pk, pn - 1) == -2);
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, maxsig + 1, pk, pn) == -2);

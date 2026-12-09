@@ -19,10 +19,10 @@ Base.showerror(io::IO, e::OQSError) = print(io, "liboqs ", e.operation, " failed
 
 function __init__()
     path = get(ENV, "LIBOQS_JULIA_LIBRARY", joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)"))
-    isfile(path) || error("liboqs-julia native shim not found at $path; run scripts/build-local.sh with a matching liboqs build")
+    isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 1 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 1")
+    abi == 2 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 2")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
@@ -103,6 +103,8 @@ end
 isopen(x::AbstractAlgorithm) = lock(x.guard) do
     x.ptr != C_NULL
 end
+Base.show(io::IO, x::AbstractAlgorithm) =
+    print(io, nameof(typeof(x)), "(\"", x.name, "\", ", isopen(x) ? "open" : "closed", ")")
 
 function _with_handle(f, x::AbstractAlgorithm)
     lock(x.guard) do
@@ -134,7 +136,8 @@ function metadata(x::Signature)
         flag(f) = Int(ccall(_symbol(:oqsjulia_flag), Cint, (Cint, Ptr{Cvoid}, Cint), _SIG, p, f))
         av = unsafe_string(ccall(_symbol(:oqsjulia_alg_version), Cstring, (Cint, Ptr{Cvoid}), _SIG, p))
         (name=x.name, algorithm_version=av, claimed_nist_level=flag(1), euf_cma=flag(2) != 0,
-         suf_cma=flag(3) != 0, public_key_bytes=size(1), secret_key_bytes=size(2), maximum_signature_bytes=size(3))
+         suf_cma=flag(3) != 0, supports_context=flag(4) != 0,
+         public_key_bytes=size(1), secret_key_bytes=size(2), maximum_signature_bytes=size(3))
     end
 end
 
@@ -152,6 +155,19 @@ function SecretBytes(n::Integer)
     finalizer(close, secret)
     secret
 end
+"Copy existing key material into native-owned memory. The input array remains the caller's responsibility."
+function SecretBytes(bytes::AbstractVector{UInt8})
+    secret = SecretBytes(length(bytes))
+    try
+        for (i, byte) in enumerate(bytes)
+            unsafe_store!(secret.ptr, byte, i)
+        end
+        secret
+    catch
+        close(secret)
+        rethrow()
+    end
+end
 function close(s::SecretBytes)
     lock(s.guard) do
         if s.ptr != C_NULL
@@ -165,6 +181,8 @@ isopen(s::SecretBytes) = lock(s.guard) do
     s.ptr != C_NULL
 end
 length(s::SecretBytes) = s.n
+Base.show(io::IO, s::SecretBytes) =
+    print(io, "SecretBytes(", s.n, " bytes, ", isopen(s) ? "open" : "closed", ")")
 function _with_secret(f, s::SecretBytes)
     lock(s.guard) do
         s.ptr == C_NULL && throw(ArgumentError("secret is closed"))
@@ -204,7 +222,21 @@ end
 function _status(code::Integer, operation::String)
     code == 0 && return nothing
     code == -2 && throw(ArgumentError("invalid buffer length in $operation"))
+    code == -5 && throw(ArgumentError("this signature algorithm does not support a context string"))
     throw(OQSError(operation, code))
+end
+
+function _context_bytes(context)
+    context === nothing && return nothing
+    bytes = if context isa AbstractString
+        Vector{UInt8}(codeunits(context))
+    elseif context isa AbstractVector{UInt8}
+        Vector{UInt8}(context)
+    else
+        throw(ArgumentError("context must be a byte vector, UTF-8 string, or nothing"))
+    end
+    length(bytes) <= 255 || throw(ArgumentError("context must be at most 255 bytes"))
+    bytes
 end
 
 function keypair(k::KEM)
@@ -283,37 +315,53 @@ function decapsulate(k::KEM, ciphertext::AbstractVector{UInt8}, secret_key::Secr
     end
 end
 
-function sign(s::Signature, message::AbstractVector{UInt8}, secret_key::SecretBytes)
+function sign(s::Signature, message::AbstractVector{UInt8}, secret_key::SecretBytes; context=nothing)
     _with_handle(s) do p
         msg = Vector{UInt8}(message)
+        ctx = _context_bytes(context)
         _with_secret(secret_key) do sk
             _check(secret_key.n, _size(s, 2), "secret key")
             sig = Vector{UInt8}(undef, _size(s, 3))
             actual = Ref{Csize_t}(0)
-            _status(ccall(_symbol(:oqsjulia_sig_sign), Cint,
-                          (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Csize_t}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
-                          p, sig, length(sig), actual, msg, length(msg), sk, secret_key.n), "signing")
+            code = if ctx === nothing
+                ccall(_symbol(:oqsjulia_sig_sign), Cint,
+                      (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Csize_t}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                      p, sig, length(sig), actual, msg, length(msg), sk, secret_key.n)
+            else
+                ccall(_symbol(:oqsjulia_sig_sign_ctx), Cint,
+                      (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ref{Csize_t}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                      p, sig, length(sig), actual, msg, length(msg), ctx, length(ctx), sk, secret_key.n)
+            end
+            _status(code, "signing")
             resize!(sig, Int(actual[]))
             sig
         end
     end
 end
-sign(s::Signature, message::AbstractString, secret_key::SecretBytes) = sign(s, Vector{UInt8}(codeunits(message)), secret_key)
+sign(s::Signature, message::AbstractString, secret_key::SecretBytes; context=nothing) =
+    sign(s, Vector{UInt8}(codeunits(message)), secret_key; context)
 
-function verify(s::Signature, message::AbstractVector{UInt8}, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8})
+function verify(s::Signature, message::AbstractVector{UInt8}, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}; context=nothing)
     _with_handle(s) do p
         _check(length(public_key), _size(s, 1), "public key")
         length(signature) <= _size(s, 3) || throw(ArgumentError("signature exceeds maximum length"))
         msg, sig, pk = Vector{UInt8}(message), Vector{UInt8}(signature), Vector{UInt8}(public_key)
-        code = ccall(_symbol(:oqsjulia_sig_verify), Cint,
-                     (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
-                     p, msg, length(msg), sig, length(sig), pk, length(pk))
+        ctx = _context_bytes(context)
+        code = if ctx === nothing
+            ccall(_symbol(:oqsjulia_sig_verify), Cint,
+                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                  p, msg, length(msg), sig, length(sig), pk, length(pk))
+        else
+            ccall(_symbol(:oqsjulia_sig_verify_ctx), Cint,
+                  (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                  p, msg, length(msg), sig, length(sig), ctx, length(ctx), pk, length(pk))
+        end
         code == -4 && return false
         _status(code, "verification")
         true
     end
 end
-verify(s::Signature, message::AbstractString, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}) =
-    verify(s, Vector{UInt8}(codeunits(message)), signature, public_key)
+verify(s::Signature, message::AbstractString, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}; context=nothing) =
+    verify(s, Vector{UInt8}(codeunits(message)), signature, public_key; context)
 
 end # module

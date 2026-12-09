@@ -3,8 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* ABI 1. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
- * -3 liboqs failure, -4 signature mismatch. */
+/* ABI 2. Status: 0 success, -1 invalid handle, -2 invalid length or buffer,
+ * -3 liboqs failure, -4 signature mismatch, -5 unsupported context. */
 int oqsjulia_abi(void);
 const char *oqsjulia_header_version(void);
 const char *oqsjulia_runtime_version(void);
@@ -26,4 +26,6 @@ int oqsjulia_kem_decaps(const void *handle, uint8_t *ss, size_t sslen, const uin
 int oqsjulia_sig_keypair(const void *handle, uint8_t *pk, size_t pklen, uint8_t *sk, size_t sklen);
 int oqsjulia_sig_sign(const void *handle, uint8_t *signature, size_t capacity, size_t *actual, const uint8_t *msg, size_t msglen, const uint8_t *sk, size_t sklen);
 int oqsjulia_sig_verify(const void *handle, const uint8_t *msg, size_t msglen, const uint8_t *signature, size_t siglen, const uint8_t *pk, size_t pklen);
+int oqsjulia_sig_sign_ctx(const void *handle, uint8_t *signature, size_t capacity, size_t *actual, const uint8_t *msg, size_t msglen, const uint8_t *ctx, size_t ctxlen, const uint8_t *sk, size_t sklen);
+int oqsjulia_sig_verify_ctx(const void *handle, const uint8_t *msg, size_t msglen, const uint8_t *signature, size_t siglen, const uint8_t *ctx, size_t ctxlen, const uint8_t *pk, size_t pklen);
 #endif

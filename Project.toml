@@ -1,13 +1,15 @@
 name = "LibOQS"
 uuid = "d49d7fa9-6d5d-4c43-8d68-851d0f50f5ef"
-authors = ["liboqs-julia contributors"]
 version = "0.1.0"
+authors = ["Aryan K. Gupta and contributors"]
 
 [deps]
 Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+liboqs_jll = "f73f08d5-36d9-596d-acf6-d5a4dbccad08"
 
 [compat]
 julia = "1.10"
+liboqs_jll = "0.16.0"
 
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"

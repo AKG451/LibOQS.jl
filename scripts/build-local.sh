@@ -6,10 +6,15 @@ if [[ $# -ne 1 ]]; then
   exit 2
 fi
 
-oqs_build=$(realpath "$1")
+oqs_build=$(cd "$1" && pwd -P)
 project_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-if [[ -f "$oqs_build/lib/liboqs.so" ]]; then
-  oqs_library="$oqs_build/lib/liboqs.so"
+case "$(uname -s)" in
+  Linux) library_extension=so ;;
+  Darwin) library_extension=dylib ;;
+  *) echo "Use CMake directly on this platform" >&2; exit 1 ;;
+esac
+if [[ -f "$oqs_build/lib/liboqs.$library_extension" ]]; then
+  oqs_library="$oqs_build/lib/liboqs.$library_extension"
 elif [[ -f "$oqs_build/lib/liboqs.a" ]]; then
   oqs_library="$oqs_build/lib/liboqs.a"
 else
@@ -22,5 +27,5 @@ cmake -S "$project_root" -B "$project_root/build" \
 cmake --build "$project_root/build" --parallel
 ctest --test-dir "$project_root/build" --output-on-failure
 mkdir -p "$project_root/deps"
-cp "$project_root/build/liboqsjulia.so" "$project_root/deps/liboqsjulia.so"
-echo "Built $project_root/deps/liboqsjulia.so"
+cp "$project_root/build/liboqsjulia.$library_extension" "$project_root/deps/liboqsjulia.$library_extension"
+echo "Built $project_root/deps/liboqsjulia.$library_extension"
