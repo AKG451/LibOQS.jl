@@ -17,11 +17,31 @@ end
     @test "ML-KEM-768" in algorithms(:kem)
     @test "ML-DSA-65" in algorithms(:signature)
     @test all(in(algorithms(:kem; enabled=false)), algorithms(:kem))
+    @test !isempty(algorithms(:stateful_signature; enabled=false))
+    @test all(in(algorithms(:stateful_signature; enabled=false)), algorithms(:stateful_signature))
     @test_throws ArgumentError algorithms(:unknown)
     @test_throws ArgumentError KEM("nonexistent")
     disabled = setdiff(algorithms(:kem; enabled=false), algorithms(:kem))
     if !isempty(disabled)
         @test_throws ArgumentError KEM(first(disabled))
+    end
+end
+
+@testset "stateful signature discovery" begin
+    names = algorithms(:stateful_signature)
+    if isempty(names)
+        @test_throws ArgumentError StatefulSignature(first(algorithms(:stateful_signature; enabled=false)))
+    else
+        s = StatefulSignature(first(names))
+        try
+            m = metadata(s)
+            @test m.public_key_bytes > 0
+            @test m.maximum_signature_bytes > 0
+            @test_throws ArgumentError verify(s, UInt8[], UInt8[], UInt8[])
+        finally
+            close(s)
+        end
+        @test !isopen(s)
     end
 end
 
@@ -101,6 +121,8 @@ end
     @test verify(s, message, contextual, pk; context="liboqs-julia")
     @test !verify(s, message, contextual, pk; context="other")
     @test !verify(s, message, contextual, pk)
+    empty_context = sign(s, UInt8[], sk; context="")
+    @test verify(s, UInt8[], empty_context, pk; context="")
     @test_throws ArgumentError sign(s, message, sk; context=zeros(UInt8, 256))
     @test_throws ArgumentError verify(s, message, contextual, pk; context=42)
     saved = copy(sk)

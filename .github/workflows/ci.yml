@@ -29,6 +29,9 @@ jobs:
             oqs-build: jll
           - julia-version: '1.10'
             oqs-build: jll
+          - julia-version: '1.13'
+            oqs-build: prerelease-stateful
+            oqs-version: '0.17.0-rc1'
     env:
       JULIA_NUM_THREADS: '4'
     steps:
@@ -36,11 +39,13 @@ jobs:
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.julia-version }}
-      - name: Build liboqs 0.16.0
+      - name: Build liboqs from pinned release
         if: matrix.oqs-build != 'jll'
         run: |
-          git clone --branch 0.16.0 --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
-          if [ '${{ matrix.oqs-build }}' = minimal ]; then
+          git clone --branch '${{ matrix.oqs-version || '0.16.0' }}' --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
+          if [ '${{ matrix.oqs-build }}' = prerelease-stateful ]; then
+            cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65;SIG_STFL_xmss_sha256_h10' -DOQS_ENABLE_SIG_STFL_XMSS=ON -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON
+          elif [ '${{ matrix.oqs-build }}' = minimal ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65'
           else
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON

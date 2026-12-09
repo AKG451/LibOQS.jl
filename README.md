@@ -56,6 +56,6 @@ Secret keys and shared secrets live in native allocated `SecretBytes` and are cl
 
 ## Scope and limits
 
-Stateful signatures and custom RNG callbacks are not exposed yet. Algorithm availability, sizes, versions, and wire formats depend on the liboqs build and release. Verify compatibility before persisting or exchanging keys. Neither this package nor liboqs supplies a complete secure protocol. See [liboqs limitations](https://github.com/open-quantum-safe/liboqs#limitations-and-security) and [liboqs licensing](https://github.com/open-quantum-safe/liboqs/blob/main/LICENSE.txt).
+Stateful signature discovery and verification are available when enabled by the linked liboqs build; stateful key generation and signing, and custom RNG callbacks, are not exposed yet. Algorithm availability, sizes, versions, and wire formats depend on the liboqs build and release. Verify compatibility before persisting or exchanging keys. Neither this package nor liboqs supplies a complete secure protocol. See [stateful-signature notes](docs/src/stateful.md), [liboqs limitations](https://github.com/open-quantum-safe/liboqs#limitations-and-security), and [liboqs licensing](https://github.com/open-quantum-safe/liboqs/blob/main/LICENSE.txt).
 
 See the [user guide](docs/src/index.md) for detailed usage and the [development notes](docs/src/development.md) for the native ABI and test commands.

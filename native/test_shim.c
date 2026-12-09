@@ -1,4 +1,5 @@
 #include "oqsjulia.h"
+#include <oqs/oqs.h>
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -8,8 +9,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+struct stored_state {
+    uint8_t *bytes;
+    size_t length;
+};
+static OQS_STATUS store_state(uint8_t *bytes, size_t length, void *context) {
+    struct stored_state *state = context;
+    uint8_t *replacement = OQS_MEM_malloc(length);
+    if (!replacement) return OQS_ERROR;
+    memcpy(replacement, bytes, length);
+    OQS_MEM_secure_free(state->bytes, state->length);
+    state->bytes = replacement;
+    state->length = length;
+    return OQS_SUCCESS;
+}
+
 int main(void) {
-    assert(oqsjulia_abi() == 4);
+    assert(oqsjulia_abi() == 5);
+    assert(oqsjulia_count(3) > 0);
+    assert(oqsjulia_identifier(3, (size_t) oqsjulia_count(3)) == NULL);
     assert(oqsjulia_init() == 0);
     uint8_t randomness[32];
     assert(oqsjulia_rng_switch("system") == 0);
@@ -73,6 +91,7 @@ int main(void) {
     assert(actual > 0 && actual <= maxsig);
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, actual, pk, pn) == 0);
     assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, 0, pk, pn) == -4);
+    assert(oqsjulia_sig_verify(s, msg, sizeof(msg), NULL, 0, pk, pn) == -4);
     assert(oqsjulia_flag(2, s, 4) == 1);
     const uint8_t ctx[] = {'a'};
     const uint8_t other_ctx[] = {'b'};
@@ -96,6 +115,29 @@ int main(void) {
         assert(oqsjulia_sig_sign(s, signature, maxsig, &actual, msg, sizeof(msg), sk, sn) == -2);
         assert(oqsjulia_sig_verify(s, msg, sizeof(msg), signature, maxsig, pk, pn) == -2);
         oqsjulia_secret_free(sk, sn); free(pk); free(signature); oqsjulia_free(2, s);
+    }
+    if (OQS_SIG_STFL_keygen_and_sign_supported() && oqsjulia_enabled(3, "XMSS-SHA2_10_256")) {
+        void *stateful = oqsjulia_new(3, "XMSS-SHA2_10_256");
+        assert(stateful != NULL);
+        assert(oqsjulia_flag(3, stateful, 3) == 1);
+        pn = oqsjulia_size(3, stateful, 1);
+        maxsig = oqsjulia_size(3, stateful, 3);
+        pk = malloc(pn); signature = malloc(maxsig);
+        assert(pk && signature);
+        OQS_SIG_STFL_SECRET_KEY *stateful_sk = OQS_SIG_STFL_SECRET_KEY_new("XMSS-SHA2_10_256");
+        assert(stateful_sk != NULL);
+        struct stored_state persisted = {NULL, 0};
+        OQS_SIG_STFL_SECRET_KEY_SET_store_cb(stateful_sk, store_state, &persisted);
+        assert(OQS_SIG_STFL_keypair(stateful, pk, stateful_sk) == OQS_SUCCESS);
+        assert(OQS_SIG_STFL_sign(stateful, signature, &actual, msg, sizeof(msg), stateful_sk) == OQS_SUCCESS);
+        assert(persisted.bytes != NULL && persisted.length > 0);
+        assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg), signature, actual, pk, pn) == 0);
+        assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg) - 1, signature, actual, pk, pn) == -4);
+        assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg), NULL, 0, pk, pn) == -4);
+        assert(oqsjulia_stfl_verify(stateful, msg, sizeof(msg), signature, actual, pk, pn - 1) == -2);
+        OQS_MEM_secure_free(persisted.bytes, persisted.length);
+        OQS_SIG_STFL_SECRET_KEY_free(stateful_sk);
+        free(pk); free(signature); oqsjulia_free(3, stateful);
     }
     puts("native shim tests passed");
     return 0;

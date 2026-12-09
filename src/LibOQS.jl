@@ -3,7 +3,7 @@ module LibOQS
 using Libdl
 import Base: close, isopen, length, copy, sign
 
-export KEM, Signature, SecretBytes, OQSError, algorithms, version, metadata,
+export KEM, Signature, StatefulSignature, SecretBytes, OQSError, algorithms, version, metadata,
        keypair, encapsulate, decapsulate, sign, verify, secretequal,
        randombytes, randomsecret, set_random_source!
 
@@ -12,6 +12,7 @@ const _rng_guard = ReentrantLock()
 const _rng_frozen = Ref(false)
 const _KEM = Cint(1)
 const _SIG = Cint(2)
+const _STFL = Cint(3)
 _symbol(name::Symbol) = Libdl.dlsym(_lib[], name)
 
 struct OQSError <: Exception
@@ -25,7 +26,7 @@ function __init__()
     isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 4 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 4; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
+    abi == 5 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 5; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
@@ -79,7 +80,8 @@ version() = unsafe_string(ccall(_symbol(:oqsjulia_runtime_version), Cstring, ())
 function _kind(kind::Symbol)
     kind === :kem && return _KEM
     kind === :signature && return _SIG
-    throw(ArgumentError("kind must be :kem or :signature"))
+    kind === :stateful_signature && return _STFL
+    throw(ArgumentError("kind must be :kem, :signature, or :stateful_signature"))
 end
 
 "Return liboqs algorithm names; `enabled=false` includes disabled algorithms."
@@ -112,12 +114,21 @@ mutable struct Signature <: AbstractAlgorithm
     guard::ReentrantLock
 end
 
+"A stateful signature algorithm handle. Verification is available when enabled by liboqs."
+mutable struct StatefulSignature <: AbstractAlgorithm
+    ptr::Ptr{Cvoid}
+    name::String
+    guard::ReentrantLock
+end
+
 _kind(::KEM) = _KEM
 _kind(::Signature) = _SIG
+_kind(::StatefulSignature) = _STFL
 
 function _new(::Type{T}, name::AbstractString, kind::Cint) where T<:AbstractAlgorithm
     s = String(name)
-    s in algorithms(kind == _KEM ? :kem : :signature; enabled=false) ||
+    symbol = kind == _KEM ? :kem : kind == _SIG ? :signature : :stateful_signature
+    s in algorithms(symbol; enabled=false) ||
         throw(ArgumentError("unknown liboqs algorithm: $s"))
     ccall(_symbol(:oqsjulia_enabled), Cint, (Cint, Cstring), kind, s) != 0 ||
         throw(ArgumentError("liboqs algorithm is disabled in this build: $s"))
@@ -135,6 +146,8 @@ end
 KEM(name::AbstractString) = _new(KEM, name, _KEM)
 "Open a liboqs stateless signature algorithm by its exact name."
 Signature(name::AbstractString) = _new(Signature, name, _SIG)
+"Open a stateful signature algorithm enabled by the linked liboqs build."
+StatefulSignature(name::AbstractString) = _new(StatefulSignature, name, _STFL)
 
 function close(x::AbstractAlgorithm)
     lock(x.guard) do
@@ -185,6 +198,16 @@ function metadata(x::Signature)
         (name=x.name, algorithm_version=av, claimed_nist_level=flag(1), euf_cma=flag(2) != 0,
          suf_cma=flag(3) != 0, supports_context=flag(4) != 0,
          public_key_bytes=size(1), secret_key_bytes=size(2), maximum_signature_bytes=size(3))
+    end
+end
+function metadata(x::StatefulSignature)
+    _with_handle(x) do p
+        size(f) = Int(ccall(_symbol(:oqsjulia_size), Csize_t, (Cint, Ptr{Cvoid}, Cint), _STFL, p, f))
+        flag(f) = Int(ccall(_symbol(:oqsjulia_flag), Cint, (Cint, Ptr{Cvoid}, Cint), _STFL, p, f))
+        av = unsafe_string(ccall(_symbol(:oqsjulia_alg_version), Cstring, (Cint, Ptr{Cvoid}), _STFL, p))
+        (name=x.name, algorithm_version=av, euf_cma=flag(1) != 0, suf_cma=flag(2) != 0,
+         supports_keygen_and_sign=flag(3) != 0, public_key_bytes=size(1),
+         secret_key_bytes=size(2), maximum_signature_bytes=size(3))
     end
 end
 
@@ -446,5 +469,22 @@ function verify(s::Signature, message::AbstractVector{UInt8}, signature::Abstrac
 end
 verify(s::Signature, message::AbstractString, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}; context=nothing) =
     verify(s, Vector{UInt8}(codeunits(message)), signature, public_key; context)
+
+"Verify a stateful signature with a liboqs build that enables its algorithm."
+function verify(s::StatefulSignature, message::AbstractVector{UInt8}, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8})
+    _with_handle(s) do p
+        _check(length(public_key), _size(s, 1), "public key")
+        length(signature) <= _size(s, 3) || throw(ArgumentError("signature exceeds maximum length"))
+        msg, sig, pk = Vector{UInt8}(message), Vector{UInt8}(signature), Vector{UInt8}(public_key)
+        code = ccall(_symbol(:oqsjulia_stfl_verify), Cint,
+                     (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t),
+                     p, msg, length(msg), sig, length(sig), pk, length(pk))
+        code == -4 && return false
+        _status(code, "stateful signature verification")
+        true
+    end
+end
+verify(s::StatefulSignature, message::AbstractString, signature::AbstractVector{UInt8}, public_key::AbstractVector{UInt8}) =
+    verify(s, Vector{UInt8}(codeunits(message)), signature, public_key)
 
 end # module

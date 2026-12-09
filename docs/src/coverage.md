@@ -8,7 +8,8 @@ This comparison covers the public cryptographic wrapper APIs as of 9 December 20
 | Seeded KEM key generation | Yes | Yes | Yes | Yes |
 | Seeded KEM encapsulation | Yes | Yes | No | Yes |
 | Stateless signatures and context strings | Yes | Yes | Signatures; no context method documented | Yes |
-| Stateful signatures | Yes, opt-in liboqs build | No | No | No |
+| Stateful signature discovery, metadata, verification | Yes, opt-in liboqs build | No | No | Yes, when enabled |
+| Stateful key generation and signing | Yes, opt-in liboqs build | No | No | No |
 | liboqs random bytes and built-in source selection | Yes | Yes | Yes | Yes |
 | Custom RNG callback | Yes | Yes | No | No |
 | Explicit liboqs thread/process shutdown | Yes | Yes | No documented public API | No |
@@ -19,7 +20,7 @@ Sources: [Python wrapper](https://github.com/open-quantum-safe/liboqs-python/blo
 
 ## Release work remaining
 
-1. Add the stateful-signature API with durable key-state storage, cross-process locking, and explicit behavior for builds where stateful key generation and signing are disabled. A signing key must never be loaded independently in two processes, because that can reuse a one-time signing state. The standard `liboqs_jll` build currently has stateful algorithms disabled.
+1. Add stateful key generation and signing with durable key-state storage, cross-process locking, and explicit behavior for builds where those operations are disabled. A signing key must never be loaded independently in two processes, because that can reuse a one-time signing state. The standard `liboqs_jll` build currently has stateful algorithms disabled.
 2. Decide whether to expose a custom RNG callback. A Julia callback cannot safely be invoked from an arbitrary native thread and liboqs's callback returns no error, so this needs a native-only design or a documented exclusion.
 3. Validate against the final liboqs 0.17.0 release once it exists, update the `liboqs_jll` dependency and shim recipe, and test all enabled algorithm families on the platforms claimed as supported. The current native and Julia suites pass against a minimal 0.17.0-rc1 build.
 4. Publish the shim JLL, test a fresh installation without a compiler, run GitHub CI, and register the Julia package. The local commits have not reached GitHub because this environment has no connected GitHub credentials.

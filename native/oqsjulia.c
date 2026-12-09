@@ -3,7 +3,7 @@
 #include <oqs/oqsconfig.h>
 #include <string.h>
 
-int oqsjulia_abi(void) { return 4; }
+int oqsjulia_abi(void) { return 5; }
 int oqsjulia_randombytes(uint8_t *out, size_t len) {
     if (!out && len) return -2;
     if (len) OQS_randombytes(out, len);
@@ -23,29 +23,34 @@ int oqsjulia_init(void) {
 int oqsjulia_count(int kind) {
     if (kind == 1) return OQS_KEM_alg_count();
     if (kind == 2) return OQS_SIG_alg_count();
+    if (kind == 3) return OQS_SIG_STFL_alg_count();
     return -1;
 }
 const char *oqsjulia_identifier(int kind, size_t index) {
     if (kind == 1 && index < (size_t) OQS_KEM_alg_count()) return OQS_KEM_alg_identifier(index);
     if (kind == 2 && index < (size_t) OQS_SIG_alg_count()) return OQS_SIG_alg_identifier(index);
+    if (kind == 3 && index < (size_t) OQS_SIG_STFL_alg_count()) return OQS_SIG_STFL_alg_identifier(index);
     return NULL;
 }
 int oqsjulia_enabled(int kind, const char *name) {
     if (!name) return 0;
     if (kind == 1) return OQS_KEM_alg_is_enabled(name);
     if (kind == 2) return OQS_SIG_alg_is_enabled(name);
+    if (kind == 3) return OQS_SIG_STFL_alg_is_enabled(name);
     return 0;
 }
 void *oqsjulia_new(int kind, const char *name) {
     if (!name) return NULL;
     if (kind == 1) return OQS_KEM_new(name);
     if (kind == 2) return OQS_SIG_new(name);
+    if (kind == 3) return OQS_SIG_STFL_new(name);
     return NULL;
 }
 void oqsjulia_free(int kind, void *handle) {
     if (!handle) return;
     if (kind == 1) OQS_KEM_free((OQS_KEM *) handle);
     if (kind == 2) OQS_SIG_free((OQS_SIG *) handle);
+    if (kind == 3) OQS_SIG_STFL_free((OQS_SIG_STFL *) handle);
 }
 size_t oqsjulia_size(int kind, const void *handle, int field) {
     if (!handle) return 0;
@@ -62,6 +67,14 @@ size_t oqsjulia_size(int kind, const void *handle, int field) {
     }
     if (kind == 2) {
         const OQS_SIG *s = handle;
+        switch (field) {
+            case 1: return s->length_public_key;
+            case 2: return s->length_secret_key;
+            case 3: return s->length_signature;
+        }
+    }
+    if (kind == 3) {
+        const OQS_SIG_STFL *s = handle;
         switch (field) {
             case 1: return s->length_public_key;
             case 2: return s->length_secret_key;
@@ -86,12 +99,19 @@ int oqsjulia_flag(int kind, const void *handle, int field) {
         if (field == 3) return s->suf_cma;
         if (field == 4) return s->sig_with_ctx_support;
     }
+    if (kind == 3) {
+        const OQS_SIG_STFL *s = handle;
+        if (field == 1) return s->euf_cma;
+        if (field == 2) return s->suf_cma;
+        if (field == 3) return OQS_SIG_STFL_keygen_and_sign_supported();
+    }
     return -1;
 }
 const char *oqsjulia_alg_version(int kind, const void *handle) {
     if (!handle) return NULL;
     if (kind == 1) return ((const OQS_KEM *) handle)->alg_version;
     if (kind == 2) return ((const OQS_SIG *) handle)->alg_version;
+    if (kind == 3) return ((const OQS_SIG_STFL *) handle)->alg_version;
     return NULL;
 }
 void *oqsjulia_secret_new(size_t len) {
@@ -161,19 +181,21 @@ int oqsjulia_sig_sign(const void *handle, uint8_t *signature, size_t capacity, s
     const OQS_SIG *s = handle;
     if (!exact(signature, capacity, s->length_signature) || !actual || !message_ok(s, msg, msglen) || !exact(sk, sklen, s->length_secret_key)) return -2;
     *actual = 0;
-    if (OQS_SIG_sign(s, signature, actual, msg, msglen, sk) != OQS_SUCCESS) return -3;
+    const uint8_t empty_message = 0;
+    if (OQS_SIG_sign(s, signature, actual, msg ? msg : &empty_message, msglen, sk) != OQS_SUCCESS) return -3;
     return *actual <= capacity ? 0 : -3;
 }
 int oqsjulia_sig_verify(const void *handle, const uint8_t *msg, size_t msglen, const uint8_t *signature, size_t siglen, const uint8_t *pk, size_t pklen) {
     if (!handle) return -1;
     const OQS_SIG *s = handle;
-    if (!message_ok(s, msg, msglen) || !signature || siglen > s->length_signature || !exact(pk, pklen, s->length_public_key)) return -2;
+    if (!message_ok(s, msg, msglen) || (!signature && siglen) || siglen > s->length_signature || !exact(pk, pklen, s->length_public_key)) return -2;
     /* Some liboqs 0.16 algorithms inspect bytes past a short signature. Supply
        a padded readable buffer while preserving the caller's actual length. */
     uint8_t *padded = OQS_MEM_calloc(s->length_signature, 1);
     if (!padded) return -3;
-    memcpy(padded, signature, siglen);
-    OQS_STATUS result = OQS_SIG_verify(s, msg, msglen, padded, siglen, pk);
+    if (siglen) memcpy(padded, signature, siglen);
+    const uint8_t empty_message = 0;
+    OQS_STATUS result = OQS_SIG_verify(s, msg ? msg : &empty_message, msglen, padded, siglen, pk);
     OQS_MEM_insecure_free(padded);
     return result == OQS_SUCCESS ? 0 : -4;
 }
@@ -185,7 +207,9 @@ int oqsjulia_sig_sign_ctx(const void *handle, uint8_t *signature, size_t capacit
     if (!exact(signature, capacity, s->length_signature) || !actual || !message_ok(s, msg, msglen) ||
         (!ctx && ctxlen) || ctxlen > 255 || !exact(sk, sklen, s->length_secret_key)) return -2;
     *actual = 0;
-    if (OQS_SIG_sign_with_ctx_str(s, signature, actual, msg, msglen, ctx, ctxlen, sk) != OQS_SUCCESS) return -3;
+    const uint8_t empty_byte = 0;
+    if (OQS_SIG_sign_with_ctx_str(s, signature, actual, msg ? msg : &empty_byte, msglen,
+                                  ctx ? ctx : &empty_byte, ctxlen, sk) != OQS_SUCCESS) return -3;
     return *actual <= capacity ? 0 : -3;
 }
 
@@ -193,12 +217,27 @@ int oqsjulia_sig_verify_ctx(const void *handle, const uint8_t *msg, size_t msgle
     if (!handle) return -1;
     const OQS_SIG *s = handle;
     if (!s->sig_with_ctx_support) return -5;
-    if (!message_ok(s, msg, msglen) || !signature || siglen > s->length_signature || (!ctx && ctxlen) || ctxlen > 255 ||
+    if (!message_ok(s, msg, msglen) || (!signature && siglen) || siglen > s->length_signature || (!ctx && ctxlen) || ctxlen > 255 ||
         !exact(pk, pklen, s->length_public_key)) return -2;
     uint8_t *padded = OQS_MEM_calloc(s->length_signature, 1);
     if (!padded) return -3;
-    memcpy(padded, signature, siglen);
-    OQS_STATUS result = OQS_SIG_verify_with_ctx_str(s, msg, msglen, padded, siglen, ctx, ctxlen, pk);
+    if (siglen) memcpy(padded, signature, siglen);
+    const uint8_t empty_byte = 0;
+    OQS_STATUS result = OQS_SIG_verify_with_ctx_str(s, msg ? msg : &empty_byte, msglen, padded, siglen,
+                                                    ctx ? ctx : &empty_byte, ctxlen, pk);
+    OQS_MEM_insecure_free(padded);
+    return result == OQS_SUCCESS ? 0 : -4;
+}
+
+int oqsjulia_stfl_verify(const void *handle, const uint8_t *msg, size_t msglen, const uint8_t *signature, size_t siglen, const uint8_t *pk, size_t pklen) {
+    if (!handle) return -1;
+    const OQS_SIG_STFL *s = handle;
+    if ((!msg && msglen) || (!signature && siglen) || siglen > s->length_signature || !exact(pk, pklen, s->length_public_key)) return -2;
+    uint8_t *padded = OQS_MEM_calloc(s->length_signature, 1);
+    if (!padded) return -3;
+    if (siglen) memcpy(padded, signature, siglen);
+    const uint8_t empty_message = 0;
+    OQS_STATUS result = OQS_SIG_STFL_verify(s, msg ? msg : &empty_message, msglen, padded, siglen, pk);
     OQS_MEM_insecure_free(padded);
     return result == OQS_SUCCESS ? 0 : -4;
 }
