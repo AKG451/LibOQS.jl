@@ -1,0 +1,84 @@
+name: Native binaries for liboqs 0.17.0
+
+on:
+  workflow_dispatch:
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            triplet: x86_64-linux-gnu
+          - runner: macos-15-intel
+            triplet: x86_64-apple-darwin
+          - runner: macos-15
+            triplet: aarch64-apple-darwin
+          - runner: windows-latest
+            triplet: x86_64-w64-mingw32
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Fetch pinned liboqs source
+        shell: bash
+        run: |
+          git clone --branch 0.17.0 --depth 1 https://github.com/open-quantum-safe/liboqs.git "$RUNNER_TEMP/liboqs-src"
+          test "$(git -C "$RUNNER_TEMP/liboqs-src" rev-parse HEAD)" = 53cad902c0e2b9104de2497c0cf2c86d1f6a2b83
+      - name: Build static liboqs
+        shell: bash
+        run: |
+          cmake -S "$RUNNER_TEMP/liboqs-src" -B "$RUNNER_TEMP/liboqs-build" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build "$RUNNER_TEMP/liboqs-build" --config Release --parallel 2
+          cmake --install "$RUNNER_TEMP/liboqs-build" --config Release --prefix "$RUNNER_TEMP/liboqs-install"
+      - name: Build and test native shim
+        shell: bash
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/shim-build" -DCMAKE_BUILD_TYPE=Release \
+            -DOQS_INCLUDE_DIR="$RUNNER_TEMP/liboqs-install/include" \
+            -DOQS_LIBRARY_DIR="$RUNNER_TEMP/liboqs-install/lib"
+          cmake --build "$RUNNER_TEMP/shim-build" --config Release --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/shim-build" -C Release --output-on-failure
+          cmake --install "$RUNNER_TEMP/shim-build" --config Release --prefix "$RUNNER_TEMP/shim-install"
+      - name: Test Julia wrapper against packaged shim
+        shell: bash
+        run: |
+          if [[ '${{ matrix.triplet }}' == *mingw32 ]]; then
+            export LIBOQS_JULIA_LIBRARY="$RUNNER_TEMP/shim-install/bin/liboqsjulia.dll"
+          elif [[ '${{ matrix.triplet }}' == *darwin ]]; then
+            export LIBOQS_JULIA_LIBRARY="$RUNNER_TEMP/shim-install/lib/liboqsjulia.dylib"
+          else
+            export LIBOQS_JULIA_LIBRARY="$RUNNER_TEMP/shim-install/lib/liboqsjulia.so"
+          fi
+          julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+      - name: Package native artifact
+        shell: bash
+        run: |
+          if [[ '${{ matrix.triplet }}' == *mingw32 ]]; then
+            shim="$RUNNER_TEMP/shim-install/bin/liboqsjulia.dll"
+          elif [[ '${{ matrix.triplet }}' == *darwin ]]; then
+            shim="$RUNNER_TEMP/shim-install/lib/liboqsjulia.dylib"
+          else
+            shim="$RUNNER_TEMP/shim-install/lib/liboqsjulia.so"
+          fi
+          julia --project=. scripts/package-native.jl "$shim" \
+            "$RUNNER_TEMP/liboqs-src" '${{ matrix.triplet }}' products
+      - name: Test artifact loader from packaged binary
+        shell: bash
+        run: |
+          julia --project=. scripts/generate-artifacts.jl products native-v0.1.0 --allow-partial
+          julia --project=. -e 'using LibOQS; @assert version() == "0.17.0"'
+          julia --project=. -e 'using Pkg; Pkg.test()'
+          rm Artifacts.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.triplet }}
+          path: products/*
+          if-no-files-found: error

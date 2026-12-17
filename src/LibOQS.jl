@@ -1,6 +1,6 @@
 module LibOQS
 
-using Libdl
+using Artifacts, Libdl
 import Base: close, isopen, length, copy, sign
 
 export KEM, Signature, StatefulSignature, SecretBytes, OQSError, algorithms, version, metadata,
@@ -24,8 +24,19 @@ end
 Base.showerror(io::IO, e::OQSError) = print(io, "liboqs ", e.operation, " failed (status ", e.status, ")")
 
 function __init__()
-    path = get(ENV, "LIBOQS_JULIA_LIBRARY", joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)"))
-    isfile(path) || error("liboqs-julia native shim not found at $path; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
+    path = get(ENV, "LIBOQS_JULIA_LIBRARY", "")
+    if isempty(path)
+        manifest = joinpath(@__DIR__, "..", "Artifacts.toml")
+        if isfile(manifest)
+            hash = Artifacts.artifact_hash("liboqsjulia_native", manifest)
+            hash === nothing && error("No liboqs-julia binary is published for this platform")
+            root = Artifacts.artifact_path(hash)
+            path = joinpath(root, Sys.iswindows() ? "bin" : "lib", "liboqsjulia.$(Libdl.dlext)")
+        else
+            path = joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)")
+        end
+    end
+    isfile(path) || error("liboqs-julia native shim not found at $path; instantiate artifacts with `julia --project=. -e 'using Pkg; Pkg.instantiate()'` or build locally with `Pkg.build()`")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
     abi == 8 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 8; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
