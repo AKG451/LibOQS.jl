@@ -22,4 +22,4 @@ Stateful signature metadata reports public-key, secret-key, and maximum signatur
 
 Run `julia --project=. examples/sizes.jl` for a table of the enabled algorithms' reported sizes. The table is generated from your installed liboqs build.
 
-The [liboqs 0.17.0-rc1 release notes](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0-rc1) report that UOV, MAYO, and SNOVA changed parameters or outputs even where identifiers stayed the same. Store the liboqs version alongside persisted keys and signatures, and test cross-version interoperability before exchanging them.
+The [liboqs 0.17.0 release notes](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0) report that UOV, MAYO, and SNOVA changed parameters or outputs even where identifiers stayed the same. Store the liboqs version alongside persisted keys and signatures, and test cross-version interoperability before exchanging them.

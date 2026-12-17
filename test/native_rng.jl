@@ -1,6 +1,6 @@
 using Test, LibOQS
 
-length(ARGS) == 1 || error("usage: native_rng.jl /path/to/test_rng.so")
+length(ARGS) == 1 || error("usage: native_rng.jl /path/to/test_rng shared library")
 library = abspath(ARGS[1])
 @testset "native RNG callback" begin
     @test isnothing(set_native_random_source!(library, :oqsjulia_test_rng))

@@ -27,6 +27,33 @@ jobs:
           version: '1.13'
       - name: Build and test against liboqs_jll
         run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build(); Pkg.test()'
+      - name: Test native C RNG callback
+        run: |
+          cc -dynamiclib test/native_rng.c -o build/test_rng.dylib
+          julia --project=. test/native_rng.jl build/test_rng.dylib
+
+  macos-017:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13'
+      - name: Build final liboqs 0.17.0
+        run: |
+          git clone --branch 0.17.0 --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
+          cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build /tmp/liboqs/build --parallel 2
+      - name: Build and test shim
+        run: bash scripts/build-local.sh /tmp/liboqs/build
+      - name: Test Julia package
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+      - name: Test native C RNG callback
+        run: |
+          cc -dynamiclib test/native_rng.c -o build/test_rng.dylib
+          julia --project=. test/native_rng.jl build/test_rng.dylib
+      - name: Sweep final liboqs 0.17.0 algorithms
+        run: julia --project=. scripts/sweep-algorithms.jl
 
   linux:
     runs-on: ubuntu-latest
@@ -44,14 +71,17 @@ jobs:
           - julia-version: '1.10'
             oqs-build: jll
           - julia-version: '1.13'
-            oqs-build: prerelease-stateful
-            oqs-version: '0.17.0-rc1'
+            oqs-build: release-stateful
+            oqs-version: '0.17.0'
           - julia-version: '1.13'
-            oqs-build: prerelease-stateful-lms
-            oqs-version: '0.17.0-rc1'
+            oqs-build: release-stateful-lms
+            oqs-version: '0.17.0'
           - julia-version: '1.13'
-            oqs-build: prerelease-default
-            oqs-version: '0.17.0-rc1'
+            oqs-build: release-default
+            oqs-version: '0.17.0'
+          - julia-version: '1.10'
+            oqs-build: release-minimal
+            oqs-version: '0.17.0'
     env:
       JULIA_NUM_THREADS: '4'
     steps:
@@ -63,13 +93,13 @@ jobs:
         if: matrix.oqs-build != 'jll'
         run: |
           git clone --branch '${{ matrix.oqs-version || '0.16.0' }}' --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
-          if [ '${{ matrix.oqs-build }}' = prerelease-stateful ]; then
+          if [ '${{ matrix.oqs-build }}' = release-stateful ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65;SIG_STFL_xmss_sha256_h10' -DOQS_ENABLE_SIG_STFL_XMSS=ON -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON
-          elif [ '${{ matrix.oqs-build }}' = prerelease-stateful-lms ]; then
+          elif [ '${{ matrix.oqs-build }}' = release-stateful-lms ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65;SIG_STFL_lms_sha256_h5_w8' -DOQS_ENABLE_SIG_STFL_LMS=ON -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON
-          elif [ '${{ matrix.oqs-build }}' = prerelease-default ]; then
+          elif [ '${{ matrix.oqs-build }}' = release-default ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DBUILD_SHARED_LIBS=OFF
-          elif [ '${{ matrix.oqs-build }}' = minimal ]; then
+          elif [ '${{ matrix.oqs-build }}' = minimal ] || [ '${{ matrix.oqs-build }}' = release-minimal ]; then
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON -DOQS_MINIMAL_BUILD='KEM_ml_kem_768;SIG_ml_dsa_65'
           else
             cmake -S /tmp/liboqs -B /tmp/liboqs/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOQS_BUILD_ONLY_LIB=ON
@@ -88,17 +118,17 @@ jobs:
         run: |
           cc -shared -fPIC test/native_rng.c -o build/test_rng.so
           julia --project=. test/native_rng.jl build/test_rng.so
-      - name: Sweep liboqs 0.17 release candidate algorithms
-        if: matrix.oqs-build == 'prerelease-default'
+      - name: Sweep liboqs 0.17 algorithms
+        if: matrix.oqs-build == 'release-default'
         run: julia --project=. scripts/sweep-algorithms.jl
       - name: Verify native XMSS vector from Julia
-        if: matrix.oqs-build == 'prerelease-stateful'
+        if: matrix.oqs-build == 'release-stateful'
         run: |
           mkdir -p build/stfl-vector
           build/test_shim build/stfl-vector
           julia --project=. test/stateful_vector.jl build/stfl-vector
       - name: Sanitize stateful native boundary
-        if: matrix.oqs-build == 'prerelease-stateful'
+        if: matrix.oqs-build == 'release-stateful'
         run: |
           cmake -S . -B build/sanitized-stfl \
             -DOQS_INCLUDE_DIR=/tmp/liboqs/build/include \

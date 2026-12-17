@@ -7,7 +7,7 @@ version = v"0.1.0"
 
 sources = [GitSource(
     "https://github.com/AKG451/liboqs-julia.git",
-    "3ffe32a97729fcf5a2bfc983d97ae27964d28491",
+    "901a6fac21e9633b5f0e24c463b15e3219df4315",
 )]
 
 script = raw"""
@@ -28,8 +28,8 @@ products = [LibraryProduct("liboqsjulia", :liboqsjulia)]
 platforms = supported_platforms()
 dependencies = [Dependency(
     PackageSpec(; name="liboqs_jll", uuid="f73f08d5-36d9-596d-acf6-d5a4dbccad08"),
-    v"0.16.0";
-    compat="~0.16.0",
+    v"0.17.0";
+    compat="~0.17.0",
 )]
 
 build_tarballs(ARGS, name, version, sources, script, platforms, products, dependencies; julia_compat="1.10")
