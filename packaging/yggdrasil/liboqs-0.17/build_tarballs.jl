@@ -1,5 +1,3 @@
-# Proposed update for Yggdrasil/L/liboqs/build_tarballs.jl.
-# Kept here until the upstream liboqs_jll 0.17.0 release is published.
 using BinaryBuilder, Pkg
 
 name = "liboqs"
@@ -17,7 +15,9 @@ script = raw"""
 cd ${WORKSPACE}/srcdir/liboqs
 install_license LICENSE.txt
 
-# Let the cross toolchain select the target CPU and ABI.
+# The project’s helper CMake files inject -march/-mcpu/-mtune. In cross builds these
+# override the CPU/ABI chosen by the toolchain and can select unsupported ISAs or break
+# assembly. The cross toolchain should be the sole source of ISA/ABI flags, so strip them.
 LC_ALL=C sed -i -E 's/-march=[^" )]+//g; s/-mcpu=[^" )]+//g; s/-mtune=[^" )]+//g' .CMake/*.cmake
 
 EXTRA_FLAGS=()
@@ -26,10 +26,12 @@ if [[ ${target} == *arm-linux* ]]; then
 fi
 
 if [[ ${target} == *aarch64-apple* ]]; then
+  # Avoid getting errors like: error: instruction requires: sha3
   EXTRA_FLAGS+=(-DOQS_DIST_BUILD=OFF)
 fi
 
 if [[ ${target} == *aarch64-linux* || ${target} == aarch64-*-freebsd* ]]; then
+  # Disable AES-NI optimizations to avoid target specific option mismatch
   EXTRA_FLAGS+=(-DOQS_DIST_BUILD=OFF)
   EXTRA_FLAGS+=(-DOQS_USE_AES_INSTRUCTIONS=OFF)
 fi
@@ -47,8 +49,10 @@ cmake --install build
 """
 
 products = [LibraryProduct("liboqs", :liboqs)]
+
 platforms = supported_platforms()
+
 dependencies = Dependency[]
 
-build_tarballs(ARGS, name, version, sources, script, platforms, products, dependencies;
-               julia_compat = "1.10", preferred_gcc_version=v"11")
+# preferred_gcc_version=v"11" is required to build on Platform("aarch64", "linux"; libc = "musl")
+build_tarballs(ARGS, name, version, sources, script, platforms, products, dependencies; julia_compat = "1.10", preferred_gcc_version=v"11")
