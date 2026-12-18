@@ -5,6 +5,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            julia-version: '1.10'
+          - runner: ubuntu-22.04
+            julia-version: '1.13'
+          - runner: macos-15-intel
+            julia-version: '1.13'
+          - runner: macos-15
+            julia-version: '1.13'
+          - runner: windows-latest
+            julia-version: '1.13'
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.julia-version }}
+      - name: Install and test published binary
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); using LibOQS; @assert version() == "0.17.0"; Pkg.test()'
+
   sweep:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -13,27 +37,15 @@ jobs:
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.13'
-      - name: Build shim against liboqs_jll
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build()'
+      - name: Install published binary
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
       - name: Sweep enabled algorithms
         run: julia --project=. scripts/sweep-algorithms.jl
 
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: '1.13'
-      - name: Build and test against liboqs_jll
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build(); Pkg.test()'
-      - name: Test native C RNG callback
-        run: |
-          cc -dynamiclib test/native_rng.c -o build/test_rng.dylib
-          julia --project=. test/native_rng.jl build/test_rng.dylib
-
   macos-017:
     runs-on: macos-latest
+    env:
+      LIBOQS_JULIA_LIBRARY: ${{ github.workspace }}/deps/liboqsjulia.dylib
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -67,10 +79,6 @@ jobs:
           - julia-version: '1.13'
             oqs-build: default
           - julia-version: '1.13'
-            oqs-build: jll
-          - julia-version: '1.10'
-            oqs-build: jll
-          - julia-version: '1.13'
             oqs-build: release-stateful
             oqs-version: '0.17.0'
           - julia-version: '1.13'
@@ -84,13 +92,13 @@ jobs:
             oqs-version: '0.17.0'
     env:
       JULIA_NUM_THREADS: '4'
+      LIBOQS_JULIA_LIBRARY: ${{ github.workspace }}/deps/liboqsjulia.so
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.julia-version }}
       - name: Build liboqs from pinned release
-        if: matrix.oqs-build != 'jll'
         run: |
           git clone --branch '${{ matrix.oqs-version || '0.16.0' }}' --depth 1 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
           if [ '${{ matrix.oqs-build }}' = release-stateful ]; then
@@ -106,15 +114,11 @@ jobs:
           fi
           cmake --build /tmp/liboqs/build --parallel 2
       - name: Build and test shim
-        if: matrix.oqs-build != 'jll'
         run: bash scripts/build-local.sh /tmp/liboqs/build
-      - name: Build shim against liboqs_jll
-        if: matrix.oqs-build == 'jll'
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build()'
       - name: Test Julia package
         run: julia --project=. -e 'using Pkg; Pkg.test()'
       - name: Test native C RNG callback
-        if: matrix.oqs-build == 'jll' && matrix.julia-version == '1.13'
+        if: matrix.oqs-build == 'release-default'
         run: |
           cc -shared -fPIC test/native_rng.c -o build/test_rng.so
           julia --project=. test/native_rng.jl build/test_rng.so

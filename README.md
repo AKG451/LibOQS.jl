@@ -2,21 +2,21 @@
 
 Julia bindings for the [Open Quantum Safe liboqs](https://github.com/open-quantum-safe/liboqs) KEM, stateless signature, and opt-in stateful signature APIs. This project is called **liboqs-julia**. Julia package and module identifiers cannot contain a hyphen, so the import remains `using LibOQS`. This package is for research and prototyping. A KEM establishes a shared secret; it does not encrypt application messages.
 
-The package currently resolves the registered `liboqs_jll` binary for liboqs 0.16.0 and builds a small checked C shim locally. Tests passed on Linux with Julia 1.10 and 1.13 and on macOS CI with Julia 1.13. A full local sweep passed all 31 enabled KEMs and 293 stateless signatures in a default build of final liboqs 0.17.0. A repository-owned binary release pipeline for liboqs 0.17.0 is now prepared; its four platform builds and GitHub Release assets still need validation and publication. The dependency permits `liboqs_jll` 0.17 during this transition.
+The package uses prebuilt liboqs 0.17.0 binaries hosted in this repository's GitHub Releases. The native binary workflow passed on Linux x86_64, macOS Intel and Apple Silicon, and Windows x86_64. A full local sweep passed all 31 enabled KEMs and 293 stateless signatures in a default liboqs 0.17.0 build. Release assets must be published before installing from the generated `Artifacts.toml` manifest.
 
 ## Install from a checkout
 
-Install Julia 1.10 or newer, CMake, and a C compiler. From this directory:
+Install Julia 1.10 or newer. From this directory, after the native release assets are published:
 
 ```sh
-julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build(); Pkg.test()'
+julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
-`Pkg.build()` uses `liboqs_jll` headers and library, compiles the shim into `deps/liboqsjulia.so` on Linux (or the platform equivalent), and runs its native tests. The shim refuses a header/runtime version mismatch. To use a shim elsewhere, set `LIBOQS_JULIA_LIBRARY` to its full path before starting Julia. Source-build tests have passed on Linux and macOS.
+`Pkg.instantiate()` fetches the binary selected by `Artifacts.toml`. The shim refuses a header/runtime version mismatch. To use a shim built from a different liboqs configuration, set `LIBOQS_JULIA_LIBRARY` to its full path before starting Julia. Source-build tests have passed on Linux and macOS.
 
-When an `Artifacts.toml` release manifest is present, `Pkg.instantiate()` fetches the matching prebuilt binary and the package loads it by default. See the [binary release process](packaging/README.md). Until all supported binaries are published, the source-build path above remains the default.
+See the [binary release process](packaging/README.md) for supported platforms, source commit, and artifact hashes.
 
-To test against a separate liboqs build, run `bash scripts/build-local.sh /path/to/liboqs/build` before the Julia tests. This replaces the local shim with one linked to that build; the script supports Linux and macOS.
+To test against a separate liboqs build, run `bash scripts/build-local.sh /path/to/liboqs/build`, then set `LIBOQS_JULIA_LIBRARY="$PWD/deps/liboqsjulia.so"` on Linux or the `.dylib` path on macOS before running Julia. The script supports Linux and macOS.
 
 ## KEM example
 

@@ -1,8 +1,8 @@
 # liboqs-julia
 
-`liboqs-julia` exposes liboqs key encapsulation (KEM) and signature APIs to Julia. The registered binary currently provides liboqs 0.16.0; the wrapper has also been tested against final liboqs 0.17.0 source builds. The Julia module is `LibOQS`, because Julia identifiers cannot contain a hyphen. The package is intended for research and prototyping, in line with [liboqs's limitations](https://github.com/open-quantum-safe/liboqs#limitations-and-security).
+`liboqs-julia` exposes liboqs key encapsulation (KEM) and signature APIs to Julia. The packaged binaries use liboqs 0.17.0. The Julia module is `LibOQS`, because Julia identifiers cannot contain a hyphen. The package is intended for research and prototyping, in line with [liboqs's limitations](https://github.com/open-quantum-safe/liboqs#limitations-and-security).
 
-The current installation path uses the registered `liboqs_jll` binary and compiles a small C shim during `Pkg.build()`. Linux has been tested with Julia 1.10 and 1.13. See the [README](../../README.md) for the installation command and short examples.
+Installation fetches a prebuilt binary from this repository's GitHub Release through Julia artifacts. Linux has been tested with Julia 1.10 and 1.13; the native binary workflow also passed on macOS Intel and Apple Silicon and Windows x86_64. See the [README](../../README.md) for the installation command and short examples.
 
 - [KEMs](kem.md): establish a shared secret.
 - [Signatures](signatures.md): sign and verify messages.

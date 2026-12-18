@@ -1,6 +1,6 @@
 # API coverage and release target
 
-This comparison covers the public cryptographic wrapper APIs through [liboqs 0.17.0](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0). The registered `liboqs_jll` binary available to this package is still 0.16.0. Algorithm names and availability depend on the linked liboqs build.
+This comparison covers the public cryptographic wrapper APIs through [liboqs 0.17.0](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0). The repository-owned package binaries use liboqs 0.17.0. Algorithm names and availability depend on the linked liboqs build.
 
 | Capability | Python | Go | Java | liboqs-julia now |
 |---|---|---|---|---|
@@ -20,9 +20,9 @@ Sources: [Python wrapper](https://github.com/open-quantum-safe/liboqs-python/blo
 
 ## Release work remaining
 
-1. Harden stateful signing for release with a reviewed durable store integration and rollback protection. The new `StatefulKeyStore` API requires the application to provide exclusive cross-process transactions and durable saves; these guarantees cannot be verified by the wrapper. A signing key must never be loaded independently in two processes, because that can reuse one-time signing material. The standard `liboqs_jll` build currently has stateful algorithms disabled.
-2. Validate native C RNG callback loading on each claimed platform. Julia function callbacks remain excluded because liboqs may invoke them from unmanaged native threads, and its callback has no error return.
-3. Publish and validate `liboqs_jll` 0.17.0, then build and audit the 0.17.0 shim JLL across each claimed platform. Final 0.17.0 source builds passed the native and Julia suites and all 31 enabled KEMs and 293 stateless signatures on Linux; the 0.16.0 JLL sweep passed 41 KEMs and 221 stateless signatures. The new final-0.17 CI jobs still need to pass after the next push.
-4. Publish the shim JLL, test a fresh installation without a compiler, require passing GitHub CI on each claimed platform, and register the Julia package.
+1. The application must provide exclusive cross-process transactions, durable saves, and rollback protection before using `StatefulKeyStore` for signing. A signing key must never be loaded independently in two processes, because that can reuse one-time signing material. The default binary has stateful algorithms disabled.
+2. Publish the four tested 0.17.0 native tarballs in this repository's GitHub Releases, then verify fresh artifact installation on all supported platforms. Final 0.17.0 source builds passed the native and Julia suites and all 31 enabled KEMs and 293 stateless signatures on Linux; the native binary workflow passed on Linux, macOS Intel and Apple Silicon, and Windows.
+3. Validate native C RNG callback loading on each claimed platform. Julia function callbacks remain excluded because liboqs may invoke them from unmanaged native threads, and its callback has no error return.
+4. Require passing GitHub CI for the artifact-backed package and register the Julia package.
 
 The wrapper intentionally does not call `OQS_destroy()` automatically at Julia process exit. liboqs requires applications to stop using the library across all threads before destroying it; a Julia package cannot establish that condition for other loaded native users. [liboqs lifecycle documentation](https://openquantumsafe.org/liboqs/api/doxygen/common_8h.html) describes those calls.

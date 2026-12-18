@@ -73,6 +73,7 @@ jobs:
       - name: Test artifact loader from packaged binary
         shell: bash
         run: |
+          rm -f Artifacts.toml
           julia --project=. scripts/generate-artifacts.jl products native-v0.1.0 --allow-partial
           julia --project=. -e 'using LibOQS; @assert version() == "0.17.0"'
           julia --project=. -e 'using Pkg; Pkg.test()'

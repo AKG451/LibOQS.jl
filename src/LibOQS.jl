@@ -36,10 +36,10 @@ function __init__()
             path = joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)")
         end
     end
-    isfile(path) || error("liboqs-julia native shim not found at $path; instantiate artifacts with `julia --project=. -e 'using Pkg; Pkg.instantiate()'` or build locally with `Pkg.build()`")
+    isfile(path) || error("liboqs-julia native shim not found at $path; run `Pkg.instantiate()` or set LIBOQS_JULIA_LIBRARY to a locally built shim")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 8 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 8; run `julia --project=. -e 'using Pkg; Pkg.build()'`")
+    abi == 8 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 8")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))
