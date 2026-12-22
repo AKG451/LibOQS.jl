@@ -1,6 +1,6 @@
-# liboqs-julia
+# LibOQS.jl
 
-Julia bindings for the [Open Quantum Safe liboqs](https://github.com/open-quantum-safe/liboqs) KEM, stateless signature, and opt-in stateful signature APIs. This project is called **liboqs-julia**. Julia package and module identifiers cannot contain a hyphen, so the import remains `using LibOQS`. This package is for research and prototyping. A KEM establishes a shared secret; it does not encrypt application messages.
+Julia bindings for the [Open Quantum Safe liboqs](https://github.com/open-quantum-safe/liboqs) KEM, stateless signature, and opt-in stateful signature APIs. This package is **LibOQS.jl** (`using LibOQS`). This package is for research and prototyping. A KEM establishes a shared secret; it does not encrypt application messages.
 
 The package uses prebuilt liboqs 0.17.0 binaries hosted in this repository's GitHub Releases. The native binary workflow passed on Linux x86_64, macOS Intel and Apple Silicon, and Windows x86_64. A full local sweep passed all 31 enabled KEMs and 293 stateless signatures in a default liboqs 0.17.0 build. Release assets must be published before installing from the generated `Artifacts.toml` manifest.
 

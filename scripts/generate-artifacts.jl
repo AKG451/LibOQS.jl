@@ -32,7 +32,7 @@ try
         actual == item["sha256"] || error("SHA256 mismatch for $path")
         platform = parse(Platform, item["triplet"])
         hash = Base.SHA1(hex2bytes(item["git-tree-sha1"]))
-        url = "https://github.com/AKG451/liboqs-julia/releases/download/$tag/$tarball"
+        url = "https://github.com/AKG451/LibOQS.jl/releases/download/$tag/$tarball"
         bind_artifact!(manifest, "liboqsjulia_native", hash;
                        platform=platform, download_info=[(url, actual)])
     end

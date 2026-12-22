@@ -23,7 +23,7 @@ To publish a native binary release:
    workflow artifacts into one directory. Each contains a `.tar.gz` and its
    `.tar.gz.toml` metadata file.
 2. Review the binaries, metadata, and licenses. Create a GitHub Release in
-   `AKG451/liboqs-julia` with tag `native-v0.1.0`, use
+   `AKG451/LibOQS.jl` with tag `native-v0.1.0`, use
    [the prepared release notes](native-v0.1.0-release-notes.md), and upload the
    four `.tar.gz` files and four `.tar.gz.toml` files as release assets. The
    tag is separate from the Julia package version tag so that package sources

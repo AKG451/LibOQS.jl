@@ -1,10 +1,10 @@
-# liboqs-julia native binaries v0.1.0
+# LibOQS.jl native binaries v0.1.0
 
 These binaries bundle liboqs 0.17.0 (source commit
-`53cad902c0e2b9104de2497c0cf2c86d1f6a2b83`) with the liboqs-julia
+`53cad902c0e2b9104de2497c0cf2c86d1f6a2b83`) with the LibOQS.jl
 native shim from commit `3e73452b54073edfc02076cac5ddcf47e9575d95`.
-They were built and tested by the [four-platform native-binary workflow](https://github.com/AKG451/liboqs-julia/actions/runs/50004530193).
-The archives include the liboqs-julia license and liboqs component licenses.
+They were built and tested by the [four-platform native-binary workflow](https://github.com/AKG451/LibOQS.jl/actions/runs/50004530193).
+The archives include the LibOQS.jl license and liboqs component licenses.
 
 Upload the four `.tar.gz` files and their four `.tar.gz.toml` metadata files
 from `products/native-downloads/`. Julia's `Artifacts.toml` downloads the

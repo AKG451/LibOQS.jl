@@ -6,12 +6,12 @@ name = "liboqsjulia"
 version = v"0.1.0"
 
 sources = [GitSource(
-    "https://github.com/AKG451/liboqs-julia.git",
+    "https://github.com/AKG451/LibOQS.jl.git",
     "901a6fac21e9633b5f0e24c463b15e3219df4315",
 )]
 
 script = raw"""
-cd ${WORKSPACE}/srcdir/liboqs-julia
+cd ${WORKSPACE}/srcdir/LibOQS.jl
 install_license LICENSE
 cmake -S . -B build \
   -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TARGET_TOOLCHAIN} \

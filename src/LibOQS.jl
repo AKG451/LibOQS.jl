@@ -29,17 +29,17 @@ function __init__()
         manifest = joinpath(@__DIR__, "..", "Artifacts.toml")
         if isfile(manifest)
             hash = Artifacts.artifact_hash("liboqsjulia_native", manifest)
-            hash === nothing && error("No liboqs-julia binary is published for this platform")
+            hash === nothing && error("No LibOQS.jl binary is published for this platform")
             root = Artifacts.artifact_path(hash)
             path = joinpath(root, Sys.iswindows() ? "bin" : "lib", "liboqsjulia.$(Libdl.dlext)")
         else
             path = joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)")
         end
     end
-    isfile(path) || error("liboqs-julia native shim not found at $path; run `Pkg.instantiate()` or set LIBOQS_JULIA_LIBRARY to a locally built shim")
+    isfile(path) || error("LibOQS.jl native shim not found at $path; run `Pkg.instantiate()` or set LIBOQS_JULIA_LIBRARY to a locally built shim")
     _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
-    abi == 8 || error("liboqs-julia native shim ABI $abi is unsupported; expected ABI 8")
+    abi == 8 || error("LibOQS.jl native shim ABI $abi is unsupported; expected ABI 8")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
     if status != 0
         header = unsafe_string(ccall(_symbol(:oqsjulia_header_version), Cstring, ()))

@@ -2,7 +2,7 @@
 
 This comparison covers the public cryptographic wrapper APIs through [liboqs 0.17.0](https://github.com/open-quantum-safe/liboqs/releases/tag/0.17.0). The repository-owned package binaries use liboqs 0.17.0. Algorithm names and availability depend on the linked liboqs build.
 
-| Capability | Python | Go | Java | liboqs-julia now |
+| Capability | Python | Go | Java | LibOQS.jl now |
 |---|---|---|---|---|
 | KEM key generation, encapsulation, decapsulation | Yes | Yes | Yes | Yes |
 | Seeded KEM key generation | Yes | Yes | Yes | Yes |

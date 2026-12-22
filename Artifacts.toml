@@ -5,7 +5,7 @@ os = "macos"
 
     [[liboqsjulia_native.download]]
     sha256 = "9223103cedcd32773ebcc73e917412ef805fdd0f82f8ee1a44ab54798caf480c"
-    url = "https://github.com/AKG451/liboqs-julia/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-aarch64-apple-darwin.tar.gz"
+    url = "https://github.com/AKG451/LibOQS.jl/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-aarch64-apple-darwin.tar.gz"
 [[liboqsjulia_native]]
 arch = "x86_64"
 git-tree-sha1 = "2715994969d6586b5c00c707f2267c899435e56b"
@@ -13,7 +13,7 @@ os = "macos"
 
     [[liboqsjulia_native.download]]
     sha256 = "773c758023c80764a1eab8b6c0fdee3720ec62514fa314d45c4fc3c974b0695c"
-    url = "https://github.com/AKG451/liboqs-julia/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-x86_64-apple-darwin.tar.gz"
+    url = "https://github.com/AKG451/LibOQS.jl/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-x86_64-apple-darwin.tar.gz"
 [[liboqsjulia_native]]
 arch = "x86_64"
 git-tree-sha1 = "14871c568767fa0f409a1f73c4457ae4773715d7"
@@ -22,7 +22,7 @@ os = "linux"
 
     [[liboqsjulia_native.download]]
     sha256 = "3b6f974ca8270cb723f2f0f240f82c0960a92dbdda7e9ce543caa966e7aa8c44"
-    url = "https://github.com/AKG451/liboqs-julia/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-x86_64-linux-gnu.tar.gz"
+    url = "https://github.com/AKG451/LibOQS.jl/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-x86_64-linux-gnu.tar.gz"
 [[liboqsjulia_native]]
 arch = "x86_64"
 git-tree-sha1 = "00ba3289fbfe090fdb20ab8cec96b77a5b6e6831"
@@ -30,4 +30,4 @@ os = "windows"
 
     [[liboqsjulia_native.download]]
     sha256 = "0c525a7d6fa1406c3113188b8dfe1f37fa76b254cea3fc7f348a4a2775087b67"
-    url = "https://github.com/AKG451/liboqs-julia/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-x86_64-w64-mingw32.tar.gz"
+    url = "https://github.com/AKG451/LibOQS.jl/releases/download/native-v0.1.0/liboqsjulia-liboqs-0.17.0-x86_64-w64-mingw32.tar.gz"
