@@ -1,6 +1,8 @@
 /build/
 /products/
 /Manifest.toml
+/docs/Manifest.toml
+/docs/build/
 /deps/liboqsjulia.so
 /deps/liboqsjulia.dylib
 /deps/liboqsjulia.dll

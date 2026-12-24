@@ -21,8 +21,8 @@ Sources: [Python wrapper](https://github.com/open-quantum-safe/liboqs-python/blo
 ## Release work remaining
 
 1. The application must provide exclusive cross-process transactions, durable saves, and rollback protection before using `StatefulKeyStore` for signing. A signing key must never be loaded independently in two processes, because that can reuse one-time signing material. The default binary has stateful algorithms disabled.
-2. Publish the four tested 0.17.0 native tarballs in this repository's GitHub Releases, then verify fresh artifact installation on all supported platforms. Final 0.17.0 source builds passed the native and Julia suites and all 31 enabled KEMs and 293 stateless signatures on Linux; the native binary workflow passed on Linux, macOS Intel and Apple Silicon, and Windows.
+2. Publish `liboqs_jll` 0.17.0 and `liboqsjulia_jll` through Yggdrasil, switch the Julia package to the shim JLL, and verify fresh installation on its supported platforms. The current repository-owned 0.17.0 native binaries have passed CI on Linux, macOS Intel and Apple Silicon, and Windows. Final 0.17.0 source builds passed the native and Julia suites and all 31 enabled KEMs and 293 stateless signatures on Linux.
 3. Validate native C RNG callback loading on each claimed platform. Julia function callbacks remain excluded because liboqs may invoke them from unmanaged native threads, and its callback has no error return.
-4. Require passing GitHub CI for the artifact-backed package and register the Julia package.
+4. Require passing package and documentation CI for the JLL-backed package, then complete General registration.
 
 The wrapper intentionally does not call `OQS_destroy()` automatically at Julia process exit. liboqs requires applications to stop using the library across all threads before destroying it; a Julia package cannot establish that condition for other loaded native users. [liboqs lifecycle documentation](https://openquantumsafe.org/liboqs/api/doxygen/common_8h.html) describes those calls.

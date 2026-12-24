@@ -1,0 +1,8 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+LibOQS = "d49d7fa9-6d5d-4c43-8d68-851d0f50f5ef"
+
+[compat]
+Documenter = "1"
+LibOQS = "0.1"
+julia = "1.10"
