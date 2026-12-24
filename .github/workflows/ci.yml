@@ -12,14 +12,19 @@ jobs:
         include:
           - runner: ubuntu-22.04
             julia-version: '1.10'
+            coverage: true
           - runner: ubuntu-22.04
             julia-version: '1.13'
+            coverage: false
           - runner: macos-15-intel
             julia-version: '1.13'
+            coverage: false
           - runner: macos-15
             julia-version: '1.13'
+            coverage: false
           - runner: windows-latest
             julia-version: '1.13'
+            coverage: false
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +32,33 @@ jobs:
         with:
           version: ${{ matrix.julia-version }}
       - name: Install and test published binary
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); using LibOQS; @assert version() == "0.17.0"; Pkg.test()'
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); using LibOQS; @assert version() == "0.17.0"; Pkg.test(coverage=${{ matrix.coverage }})'
+      - name: Process Julia coverage
+        if: matrix.coverage
+        uses: julia-actions/julia-processcoverage@v1
+      - name: Summarize Julia coverage
+        if: matrix.coverage
+        shell: bash
+        run: |
+          echo '### Julia source coverage' >> "$GITHUB_STEP_SUMMARY"
+          awk -F: '
+            $1 == "LF" { total += $2 }
+            $1 == "LH" { covered += $2 }
+            END {
+              if (total == 0) {
+                print "No Julia source coverage lines found" > "/dev/stderr"
+                exit 1
+              }
+              printf "**%.1f%%** (%d/%d lines)\n", 100 * covered / total, covered, total
+            }
+          ' lcov.info >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Julia coverage report
+        if: matrix.coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: julia-coverage-lcov
+          path: lcov.info
+          if-no-files-found: error
 
   sweep:
     if: github.event_name == 'workflow_dispatch'

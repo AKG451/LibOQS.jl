@@ -8,3 +8,4 @@
 /deps/liboqsjulia.dll
 /deps/build.log
 *.o
+*.cov
