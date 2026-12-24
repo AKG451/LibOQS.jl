@@ -1,10 +1,9 @@
-# Standalone Yggdrasil recipe. The pinned source commit must be available on
-# GitHub before this recipe can be submitted or built from a fresh machine.
-using BinaryBuilder, Pkg
+using BinaryBuilder
 
 name = "liboqsjulia"
 version = v"0.1.0"
 
+# The Julia package tag follows General registration; pin the public ABI 8 source commit.
 sources = [GitSource(
     "https://github.com/AKG451/LibOQS.jl.git",
     "901a6fac21e9633b5f0e24c463b15e3219df4315",
@@ -26,10 +25,8 @@ cmake --install build
 
 products = [LibraryProduct("liboqsjulia", :liboqsjulia)]
 platforms = supported_platforms()
-dependencies = [Dependency(
-    PackageSpec(; name="liboqs_jll", uuid="f73f08d5-36d9-596d-acf6-d5a4dbccad08"),
-    v"0.17.0";
-    compat="~0.17.0",
-)]
+dependencies = [Dependency("liboqs_jll"; compat="~0.17.0")]
 
-build_tarballs(ARGS, name, version, sources, script, platforms, products, dependencies; julia_compat="1.10")
+# Match the GCC 11 toolchain used by liboqs_jll 0.17.0.
+build_tarballs(ARGS, name, version, sources, script, platforms, products, dependencies;
+               julia_compat="1.10", preferred_gcc_version=v"11")
