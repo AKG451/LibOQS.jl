@@ -50,12 +50,12 @@ any published package version points to them.
 
 `yggdrasil/build_tarballs.jl` builds the checked C shim as a separate BinaryBuilder product linked to `liboqs_jll` 0.17.0. The recipe uses the same native sources and CMake file as the Julia package. Its output artifact contains `liboqsjulia` and the project license; `liboqs` remains an external JLL dependency. The shim recipe is pinned to source commit `901a6fa` (shim ABI 8), which is already available on GitHub.
 
-The earlier local x86_64 Linux shim recipe build for ABI 8 passed BinaryBuilder's dependency audit, and the resulting library passed the Julia test suite and native RNG callback check with `liboqs_jll` 0.16.0 loaded. A host build of the shim linked to shared liboqs 0.17.0 also passed the native and Julia suites. `packaging/build_tarballs.jl` remains pinned to 0.16.0 to reproduce the earlier BinaryBuilder proof. The 0.17.0 shim recipe still needs BinaryBuilder builds and audits.
+The earlier local x86_64 Linux shim recipe build for ABI 8 passed BinaryBuilder's dependency audit, and the resulting library passed the Julia test suite and native RNG callback check with `liboqs_jll` 0.16.0 loaded. A host build of the shim linked to shared liboqs 0.17.0 also passed the native and Julia suites. `packaging/build_tarballs.jl` remains pinned to 0.16.0 to reproduce the earlier BinaryBuilder proof. The 0.17.0 Yggdrasil recipe passed CI builds and audits on all 18 target platforms.
 
 The [General registration review](https://github.com/JuliaRegistries/General/pull/182011) asks for the published shim JLL before registering LibOQS.jl. The remaining steps are:
 
-1. Submit the shim recipe as a separate Yggdrasil PR. Build and audit each target platform. Confirm the generated `liboqsjulia_jll` loads its `liboqs_jll` dependency before the shim.
-2. Once `liboqsjulia_jll` is registered, depend on it in `Project.toml` and load its library product in `src/LibOQS.jl`. Use the JLL's `liboqsjulia_path` preference for local library overrides instead of `LIBOQS_JULIA_LIBRARY`.
+1. Complete the [shim recipe PR](https://github.com/JuliaPackaging/Yggdrasil/pull/16268). Confirm the generated `liboqs_shim_jll` loads its `liboqs_jll` dependency before the shim.
+2. Once `liboqs_shim_jll` is registered, depend on it in `Project.toml` and load its library product in `src/LibOQS.jl`. Use the JLL's `liboqsjulia_path` preference for local library overrides instead of `LIBOQS_JULIA_LIBRARY`.
 3. Test a fresh `Pkg.add` installation without CMake or a compiler, run the package suite on every claimed platform, then retrigger Registrator on the JLL-backed commit.
 
 After General registers the package, the TagBot workflow creates the Julia package tag and GitHub Release. Repository **Settings → Actions → General → Workflow permissions** must allow read and write access for its `GITHUB_TOKEN`. This package release is separate from the existing `native-v0.1.0` binary release.
