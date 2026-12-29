@@ -1,6 +1,6 @@
 module LibOQS
 
-using Artifacts, Libdl
+using Libdl, liboqs_shim_jll
 import Base: close, isopen, length, copy, sign
 
 export KEM, Signature, StatefulSignature, SecretBytes, OQSError, algorithms, version, metadata,
@@ -25,19 +25,17 @@ Base.showerror(io::IO, e::OQSError) = print(io, "liboqs ", e.operation, " failed
 
 function __init__()
     path = get(ENV, "LIBOQS_JULIA_LIBRARY", "")
-    if isempty(path)
-        manifest = joinpath(@__DIR__, "..", "Artifacts.toml")
-        if isfile(manifest)
-            hash = Artifacts.artifact_hash("liboqsjulia_native", manifest)
-            hash === nothing && error("No LibOQS.jl binary is published for this platform")
-            root = Artifacts.artifact_path(hash)
-            path = joinpath(root, Sys.iswindows() ? "bin" : "lib", "liboqsjulia.$(Libdl.dlext)")
-        else
-            path = joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)")
-        end
+    if !isempty(path)
+        isfile(path) || error("LibOQS.jl native shim not found at $path; check LIBOQS_JULIA_LIBRARY")
+        _lib[] = Libdl.dlopen(path)
+    elseif liboqs_shim_jll.is_available()
+        handle = liboqs_shim_jll.liboqsjulia_handle
+        _lib[] = handle == C_NULL ? Libdl.dlopen(liboqs_shim_jll.liboqsjulia_path) : handle
+    else
+        fallback = joinpath(@__DIR__, "..", "deps", "liboqsjulia.$(Libdl.dlext)")
+        isfile(fallback) || error("No prebuilt liboqs_shim_jll binary is available for this platform; build locally and set LIBOQS_JULIA_LIBRARY")
+        _lib[] = Libdl.dlopen(fallback)
     end
-    isfile(path) || error("LibOQS.jl native shim not found at $path; run `Pkg.instantiate()` or set LIBOQS_JULIA_LIBRARY to a locally built shim")
-    _lib[] = Libdl.dlopen(path)
     abi = ccall(_symbol(:oqsjulia_abi), Cint, ())
     abi == 8 || error("LibOQS.jl native shim ABI $abi is unsupported; expected ABI 8")
     status = ccall(_symbol(:oqsjulia_init), Cint, ())
