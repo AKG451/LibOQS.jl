@@ -4,11 +4,12 @@ version = "0.1.0"
 authors = ["Aryan K. Gupta and contributors"]
 
 [deps]
-Artifacts = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
 Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+liboqs_shim_jll = "a853f4cb-50be-5248-99f8-a296c69dda2c"
 
 [compat]
 julia = "1.10"
+liboqs_shim_jll = "0.1"
 
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
