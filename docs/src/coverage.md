@@ -18,11 +18,10 @@ This comparison covers the public cryptographic wrapper APIs through [liboqs 0.1
 
 Sources: [Python wrapper](https://github.com/open-quantum-safe/liboqs-python/blob/main/README.md), [Go wrapper](https://github.com/open-quantum-safe/liboqs-go/blob/main/oqs/oqs.go), [Java wrapper](https://github.com/open-quantum-safe/liboqs-java/blob/master/README.md), and [liboqs public headers](https://openquantumsafe.org/liboqs/api/doxygen/files.html). This table compares high-level wrapper functionality. liboqs also exports lower-level AES, SHA, CPU, and memory helpers; this package currently uses some of those internally without exposing them as Julia functions.
 
-## Release work remaining
+## Operational limits and follow-up validation
 
 1. The application must provide exclusive cross-process transactions, durable saves, and rollback protection before using `StatefulKeyStore` for signing. A signing key must never be loaded independently in two processes, because that can reuse one-time signing material. The default binary has stateful algorithms disabled.
-2. Publish `liboqs_shim_jll` through Yggdrasil, switch the Julia package to the shim JLL, and verify fresh installation on its supported platforms. `liboqs_jll` 0.17.0 is already published. The current repository-owned 0.17.0 native binaries have passed CI on Linux, macOS Intel and Apple Silicon, and Windows. Final 0.17.0 source builds passed the native and Julia suites and all 31 enabled KEMs and 293 stateless signatures on Linux.
-3. Validate native C RNG callback loading on each claimed platform. Julia function callbacks remain excluded because liboqs may invoke them from unmanaged native threads, and its callback has no error return.
-4. Require passing package and documentation CI for the JLL-backed package, then complete General registration.
+2. Validate native C RNG callback loading on each supported platform. Julia function callbacks remain excluded because liboqs may invoke them from unmanaged native threads, and its callback has no error return.
+3. Keep package tests and documentation CI passing as the JLLs and liboqs are updated. The `liboqs_shim_jll` recipe built on all 18 Yggdrasil targets, and the registered package passed a fresh Julia 1.10 installation and ML-KEM round trip. Runtime tests have not covered every target. The final 0.17.0 source builds passed the native and Julia suites and all 31 enabled KEMs and 293 stateless signatures on Linux.
 
 The wrapper intentionally does not call `OQS_destroy()` automatically at Julia process exit. liboqs requires applications to stop using the library across all threads before destroying it; a Julia package cannot establish that condition for other loaded native users. [liboqs lifecycle documentation](https://openquantumsafe.org/liboqs/api/doxygen/common_8h.html) describes those calls.
