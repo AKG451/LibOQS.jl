@@ -4,14 +4,14 @@ Julia bindings for [Open Quantum Safe's liboqs](https://github.com/open-quantum-
 
 ## Install
 
-With Julia 1.10 or newer, install the current release directly from this repository while [General registration](https://github.com/JuliaRegistries/General/pull/182011) is pending:
+With Julia 1.10 or newer, install the registered package:
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/AKG451/LibOQS.jl")
+Pkg.add("LibOQS")
 ```
 
-The current package downloads a prebuilt liboqs 0.17.0 binary from this repository's [native release](https://github.com/AKG451/LibOQS.jl/releases/tag/native-v0.1.0). Prebuilt binaries cover Linux x86_64, macOS Intel and Apple Silicon, and Windows x86_64. Packaging through Julia's JLL ecosystem is in progress to support more platforms.
+LibOQS.jl uses `liboqs_shim_jll` and `liboqs_jll` 0.17.0 for prebuilt binaries. Julia installs the appropriate binary for the platform through its artifact system; no C compiler or CMake is needed for the registered package. The earlier [native binary release](https://github.com/AKG451/LibOQS.jl/releases/tag/native-v0.1.0) remains available for reproducing pre-registration builds.
 
 ## Example
 
